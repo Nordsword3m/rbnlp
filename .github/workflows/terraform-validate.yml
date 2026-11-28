@@ -33,6 +33,9 @@ jobs:
       - name: Terraform Validate
         run: terraform validate
 
+      - name: Terraform Test
+        run: terraform test
+
       - name: Bootstrap Terraform Init
         run: terraform -chdir=bootstrap init -backend=false
 

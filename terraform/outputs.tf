@@ -59,8 +59,13 @@ output "load_balancer_dns_name" {
 }
 
 output "listener" {
-  description = "The created listener."
+  description = "The HTTP redirect listener ARN."
   value       = aws_lb_listener.http.arn
+}
+
+output "https_listener" {
+  description = "The HTTPS listener ARN."
+  value       = aws_lb_listener.https.arn
 }
 
 output "target_group" {

@@ -109,7 +109,15 @@ Each dataset version provides:
 
 The infrastructure configuration and remote-state bootstrap are merged on `main`. The state bucket has been bootstrapped and the application backend initialized. Existing ECS, ECR, and log-group resources were imported; the infrastructure and application are now running under Terraform. The OIDC application deployment has succeeded, and one task is healthy. See [the infrastructure epic](https://github.com/Nordsword3m/rbnlp/issues/19) for progress.
 
-The `terraform/` configuration defines a new VPC with public subnets, an internet-facing HTTP ALB, ECR, and an ECS Fargate service using FARGATE_SPOT. It does not create a NAT gateway. Tasks have public IPs, but accept inbound HTTP only from the ALB. The defaults use `eu-west-2`, the name `rbnlp`, and one task; see `terraform/variables.tf` for CIDRs, CPU, memory, image URI, and other overrides. FARGATE_SPOT capacity can be interrupted or unavailable.
+The `terraform/` configuration defines a new VPC with public subnets, an internet-facing ALB, ECR, and an ECS Fargate service using FARGATE_SPOT. The intended public URL is `https://redenbot.com`: TLS terminates at the ALB, HTTP redirects to HTTPS, and the ALB forwards HTTP to the container on port 80. The public Route 53 hosted zone must already exist in the same AWS account and be authoritative for `redenbot.com`. It does not create a NAT gateway. Tasks have public IPs, but accept inbound HTTP only from the ALB. The defaults use `eu-west-2`, the name `rbnlp`, and one task; see `terraform/variables.tf` for CIDRs, CPU, memory, image URI, and other overrides. FARGATE_SPOT capacity can be interrupted or unavailable.
+
+### HTTPS and DNS cutover
+
+The HTTPS configuration requests a regional ACM certificate, creates its Route 53 DNS validation record, and waits for issuance before creating the HTTPS listener. It then points the `redenbot.com` A record at the ALB and redirects port 80 to HTTPS. The ALB's AWS hostname is not covered by the certificate; use `redenbot.com` for HTTPS.
+
+Before applying, inspect the public hosted zone, confirm domain delegation, and review existing A, AAAA, and ACM validation records. The apex DNS change sends existing `redenbot.com` traffic to this API; stale AAAA records can send IPv6 clients elsewhere. Terraform does not overwrite existing records by default. If an A record already exists, agree on the cutover and import it into `aws_route53_record.application` before planning; resolve any pre-existing validation record or conflicting AAAA record deliberately. Review the saved plan for all DNS changes before applying, and account for DNS propagation and certificate issuance time. Keep the ACM validation record for automatic renewal.
+
+After applying, verify the certificate, target health, `https://redenbot.com/health`, the NLP and data endpoints, and that HTTP redirects to HTTPS. Until the reviewed change is applied and verified, the deployed service still uses HTTP.
 
 The application log group retains logs indefinitely, which can incur ongoing storage costs. Terraform leaves the ECS cluster's Service Connect default namespace unmanaged so an existing setting is preserved; changes to that setting must be managed separately.
 
@@ -187,7 +195,7 @@ terraform -chdir=terraform apply tfplan
 
 Use the same variable overrides on both plans, except for `desired_count`, which starts at zero and should be set to the intended task count in the second plan. If overriding `region`, use that region for the ECR login too. Alternatively, specify an existing accessible image via `container_image`.
 
-Confirm ECS task startup and CloudWatch logs, target-group health, and the ALB's `/health`, `/?s=...`, and data endpoints using the `load_balancer_dns_name` output. `GET /` without `s` returns HTTP 400, so `/health` is the health-check path.
+Confirm ECS task startup and CloudWatch logs, target-group health, and `/health`, `/?s=...`, and data endpoints through `https://redenbot.com`. `GET /` without `s` returns HTTP 400, so `/health` is the health-check path.
 
 Teardown and recreation still need to be documented and tested. An ECR repository containing images must be emptied before the application stack can be destroyed. The separately managed state bucket is protected from Terraform destruction and should be retained, along with bootstrap state, while the application stack is torn down and recreated.
 

@@ -59,6 +59,8 @@ data "aws_iam_policy_document" "github_actions_plan" {
   statement {
     sid = "ReadInfrastructureForPlan"
     actions = [
+      "acm:DescribeCertificate",
+      "acm:ListTagsForCertificate",
       "ec2:DescribeAvailabilityZones",
       "ec2:DescribeInternetGateways",
       "ec2:DescribeRouteTables",
@@ -72,6 +74,7 @@ data "aws_iam_policy_document" "github_actions_plan" {
       "ecs:DescribeServices",
       "ecs:DescribeTaskDefinition",
       "ecs:ListTagsForResource",
+      "elasticloadbalancing:DescribeListenerCertificates",
       "elasticloadbalancing:DescribeListeners",
       "elasticloadbalancing:DescribeLoadBalancerAttributes",
       "elasticloadbalancing:DescribeLoadBalancers",
@@ -87,6 +90,10 @@ data "aws_iam_policy_document" "github_actions_plan" {
       "iam:ListRolePolicies",
       "logs:DescribeLogGroups",
       "logs:ListTagsForResource",
+      "route53:GetChange",
+      "route53:GetHostedZone",
+      "route53:ListHostedZonesByName",
+      "route53:ListResourceRecordSets",
       "sts:GetCallerIdentity",
     ]
     resources = ["*"]

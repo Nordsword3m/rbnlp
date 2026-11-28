@@ -180,7 +180,7 @@ The `AWS_TERRAFORM_PLAN_ROLE_ARN` repository variable enables AWS-backed plans f
 1. Checkout repository
 2. Set up Terraform 1.10
 3. Run `terraform fmt -check -recursive`
-4. Initialize without a backend and validate the application infrastructure configuration
+4. Initialize without a backend, validate, and run tests for the application infrastructure configuration
 5. Initialize without a backend, validate, and run `terraform test` in `terraform/bootstrap`
 
 **Purpose**: Run formatting, validation, and bootstrap tests. A separate job creates an AWS-backed plan for same-repository pull requests and manual dispatches from `main` once `AWS_TERRAFORM_PLAN_ROLE_ARN` is configured. CI does not apply Terraform.
@@ -194,6 +194,7 @@ The `AWS_TERRAFORM_PLAN_ROLE_ARN` repository variable enables AWS-backed plans f
 - The deployment workflow publishes both commit-specific and `latest` ECR tags. Before enabling automated deploys, retag the verified running image as `latest` and apply a reviewed plan so the Terraform task definition also references `latest`.
 - GitHub Actions deployment is restricted to `main` and uses a Terraform-managed OIDC role. The first automated deployment has succeeded. Terraform apply remains manual; do not add automatic infrastructure applies.
 - The log group retains logs indefinitely. Terraform ignores changes to the ECS cluster's Service Connect default namespace to preserve its existing setting; manage that setting separately.
+- HTTPS is configured for `redenbot.com` using an ACM DNS-validated certificate and its existing public Route 53 zone. The ALB redirects HTTP to HTTPS and forwards to container port 80. Review DNS cutover and existing records before applying; do not assume HTTPS is live until verified.
 - Verify ECS tasks and CloudWatch logs, target-group health, and the ALB endpoints. The ALB health check must use `/health`; `GET /` without `s` returns HTTP 400.
 - Teardown and recreation and approval-gated apply automation remain to be verified or implemented. Do not destroy the protected state bucket as part of application stack teardown.
 
