@@ -118,8 +118,10 @@ terraform -chdir=terraform plan -var='desired_count=0' -out=tfplan
 terraform -chdir=terraform apply tfplan
 
 ECR_URI=$(terraform -chdir=terraform output -raw ecr_repository_url)
+IMAGE_TAG=$(git rev-parse HEAD)
 aws ecr get-login-password --region eu-west-2 | docker login --username AWS --password-stdin "${ECR_URI%%/*}"
-docker build -t "$ECR_URI:latest" .
+docker build --platform linux/amd64 -t "$ECR_URI:latest" -t "$ECR_URI:$IMAGE_TAG" .
+docker push "$ECR_URI:$IMAGE_TAG"
 docker push "$ECR_URI:latest"
 
 terraform -chdir=terraform plan -out=tfplan
@@ -127,3 +129,5 @@ terraform -chdir=terraform apply tfplan
 ```
 
 Use the same variable overrides on both plans, including `desired_count` if a value other than the default is wanted. If overriding `region`, use that region for the ECR login too. Alternatively, specify an existing accessible image via `container_image`. Review every plan before applying and verify `/health` through the `load_balancer_dns_name` output. An ECR repository containing images must be emptied before Terraform can destroy it.
+
+The ECR lifecycle policy expires untagged images after 90 days. Keep unique tags on deployed and rollback images: moving `latest` can otherwise leave an image untagged and eligible for deletion even while ECS still needs its digest.
