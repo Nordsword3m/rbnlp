@@ -40,6 +40,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: test-container
     if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: rbnlp-ecs-deploy
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
