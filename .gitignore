@@ -9,3 +9,9 @@ terraform/*.tfstate.backup
 terraform/.terraform.tfstate.lock.info
 terraform/tfplan
 terraform/tfplan.*
+terraform/**/.terraform/
+terraform/**/*.tfstate
+terraform/**/*.tfstate.*
+terraform/**/.terraform.tfstate.lock.info
+terraform/**/tfplan
+terraform/**/tfplan.*
