@@ -11,7 +11,7 @@ A German NLP API built with FastAPI and spaCy, providing tokenisation and part-o
 
 ## Installation
 
-Install all Python dependencies (required before any other step):
+Install the Python dependencies before running the API or its tests:
 
 ```bash
 pip install -r requirements.txt
@@ -56,7 +56,7 @@ docker build -t rbnlp .
 ### Run the container
 
 ```bash
-docker run -d -p 5000:5000 rbnlp
+docker run -d -p 5000:80 rbnlp
 ```
 
 ### Run integration tests against the container
@@ -105,19 +105,30 @@ Each dataset version provides:
 
 ## Infrastructure
 
-The `terraform/` configuration creates a new VPC with public subnets, an internet-facing HTTP ALB, ECR, and an ECS Fargate service using FARGATE_SPOT. It does not create a NAT gateway. Tasks have public IPs, but accept inbound HTTP only from the ALB. The defaults use `eu-west-2`, the name `rbnlp`, and one task; see `terraform/variables.tf` for CIDRs, CPU, memory, image URI, and other overrides. FARGATE_SPOT capacity can be interrupted or unavailable.
+The infrastructure configuration and remote-state bootstrap are merged on `iac`; the last recorded status is that no AWS resources have been created or applied from them. Provisioning, application health checks, and teardown/recreation still need to be verified. See [the infrastructure epic](https://github.com/Nordsword3m/rbnlp/issues/19) for progress.
 
-The infrastructure workflow only formats and validates; it does not apply changes. Application image builds and deployments remain separate. The application infrastructure uses an S3 backend with versioning, encryption, and S3-native state locking. The state bucket must be bootstrapped separately before initializing the application configuration. Bootstrap state itself remains local, so protect and retain that state file and never commit it. The state bucket has Terraform deletion protection enabled.
+The `terraform/` configuration defines a new VPC with public subnets, an internet-facing HTTP ALB, ECR, and an ECS Fargate service using FARGATE_SPOT. It does not create a NAT gateway. Tasks have public IPs, but accept inbound HTTP only from the ALB. The defaults use `eu-west-2`, the name `rbnlp`, and one task; see `terraform/variables.tf` for CIDRs, CPU, memory, image URI, and other overrides. FARGATE_SPOT capacity can be interrupted or unavailable.
+
+The Terraform workflow checks formatting, validates both configurations, and runs bootstrap tests; it does not plan or apply. Application image builds and deployments remain separate. The application infrastructure uses an S3 backend with versioning, encryption, and S3-native state locking (no DynamoDB table). The state bucket must be bootstrapped separately before initializing the application configuration. Bootstrap state itself remains local: protect it, retain a secure backup, and do not run bootstrap operations concurrently. Never commit state, plans, credentials, or sensitive values. The state bucket has Terraform deletion protection enabled.
+
+The next steps are to review and approve the bootstrap plan, initialize the S3 backend, then review and approve an application infrastructure plan. Apply only reviewed plans; automatic apply, pull-request plan checks, and approval-gated automation remain future work.
 
 ### Bootstrap the Terraform backend
 
-Run this once with AWS credentials that can create and configure S3 buckets. Review the saved plan before applying it:
+Run this once with AWS credentials that can create and configure S3 buckets. First verify the AWS account and region, then create and inspect the saved plan:
 
 ```bash
 terraform -chdir=terraform/bootstrap init
 terraform -chdir=terraform/bootstrap fmt -check
 terraform -chdir=terraform/bootstrap validate
+terraform -chdir=terraform/bootstrap test
 terraform -chdir=terraform/bootstrap plan -out=tfplan
+terraform -chdir=terraform/bootstrap show tfplan
+```
+
+Only after reviewing and approving the plan:
+
+```bash
 terraform -chdir=terraform/bootstrap apply tfplan
 ```
 
@@ -133,12 +144,18 @@ terraform -chdir=terraform init \
   -migrate-state
 ```
 
-For a fresh repository, the default image (`<created ECR URI>:latest`) does not exist yet. With AWS credentials configured, first review and apply a plan with zero tasks, then build and push the application image separately:
+For a fresh repository, the default image (`<created ECR URI>:latest`) does not exist yet. First create and inspect an infrastructure plan with zero tasks:
 
 ```bash
 terraform -chdir=terraform fmt -check -recursive
 terraform -chdir=terraform validate
 terraform -chdir=terraform plan -var='desired_count=0' -out=tfplan
+terraform -chdir=terraform show tfplan
+```
+
+After review and approval, apply that plan and build and push the application image separately:
+
+```bash
 terraform -chdir=terraform apply tfplan
 
 ECR_URI=$(terraform -chdir=terraform output -raw ecr_repository_url)
@@ -149,9 +166,19 @@ docker push "$ECR_URI:$IMAGE_TAG"
 docker push "$ECR_URI:latest"
 
 terraform -chdir=terraform plan -out=tfplan
+terraform -chdir=terraform show tfplan
+```
+
+After reviewing and approving the task-start plan:
+
+```bash
 terraform -chdir=terraform apply tfplan
 ```
 
-Use the same variable overrides on both plans, including `desired_count` if a value other than the default is wanted. If overriding `region`, use that region for the ECR login too. Alternatively, specify an existing accessible image via `container_image`. Review every plan before applying and verify `/health` through the `load_balancer_dns_name` output. An ECR repository containing images must be emptied before Terraform can destroy it.
+Use the same variable overrides on both plans, except for `desired_count`, which starts at zero and should be set to the intended task count in the second plan. If overriding `region`, use that region for the ECR login too. Alternatively, specify an existing accessible image via `container_image`.
+
+Confirm ECS task startup and CloudWatch logs, target-group health, and the ALB's `/health`, `/?s=...`, and data endpoints using the `load_balancer_dns_name` output. `GET /` without `s` returns HTTP 400, so `/health` is the health-check path.
+
+Teardown and recreation still need to be documented and tested. An ECR repository containing images must be emptied before the application stack can be destroyed. The separately managed state bucket is protected from Terraform destruction and should be retained, along with bootstrap state, while the application stack is torn down and recreated.
 
 ECR image expiration is disabled because the deployment workflow only pushes `latest`. Retain deployed and rollback images, including untagged images, until a safe image-retention policy is in place.
