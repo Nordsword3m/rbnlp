@@ -2,7 +2,7 @@
 
 ## Repository Overview
 
-**rbnlp** is a German Natural Language Processing (NLP) API service built with FastAPI and spaCy. It provides tokenization and part-of-speech tagging for German text using the `de_core_news_md` spaCy model. The service is containerized with Docker and deployed to AWS ECS.
+**rbnlp** is a German Natural Language Processing (NLP) API service built with FastAPI and spaCy. It provides tokenization and part-of-speech tagging for German text using the `de_core_news_md` spaCy model. The service is containerized with Docker; a fresh AWS ECS deployment is planned through Terraform.
 
 **Repository Size**: ~250MB (includes 180MB+ of static JSON data files)
 **Primary Language**: Python 3.12
@@ -18,17 +18,19 @@ rbnlp/
 │   └── workflows/
 │       ├── test-and-deploy.yml    # Main CI/CD pipeline (runs on main branch)
 │       ├── test-api.yml           # Test workflow (runs on all branches)
-│       └── terraform-validate.yml # Terraform fmt/init/validate checks (runs on terraform changes)
+│       └── terraform-validate.yml # Terraform format, validation, and bootstrap tests
 ├── src/
 │   ├── main.py                    # FastAPI application (46 lines)
-│   ├── test_main.py               # Pytest test suite (11 tests)
+│   ├── test_main.py               # Pytest test suite (17 parametrized cases)
 │   └── data/
-│       └── v1.2.0/                # Static JSON data files (70,926 German word entries)
-│           ├── all.json           # Full dataset (70,926 entries, ~2.99M lines, 62MB)
-│           └── 0.json through 70.json  # Paginated data (1000 entries each, except 70.json has 926 entries)
+│       ├── v1.2.0/                # Static JSON data files (70,926 German word entries)
+│       │   ├── all.json           # Full dataset (70,926 entries, ~2.99M lines, 62MB)
+│       │   └── 0.json through 70.json  # Paginated data (1000 entries each, except 70.json has 926 entries)
+│       └── v1.2.1/                # Newer versioned dataset
 ├── German-Words/                  # Git submodule (currently empty in working directory)
 ├── Dockerfile                     # Container definition (runs on port 80)
 ├── terraform/                     # Terraform IaC for ECS/ALB infrastructure
+│   └── bootstrap/                 # Separate S3 state bucket configuration and tests
 ├── requirements.txt               # Python dependencies (75 packages)
 ├── testContainer.js               # Node.js integration tests for deployed container
 └── .gitignore                     # Excludes env/, __pycache__/
@@ -42,10 +44,11 @@ rbnlp/
 - **Python**: 3.12 (verified with 3.12.3)
 - **Node.js**: v20+ (for integration tests, verified with v20.19.6)
 - **Docker**: Latest version (verified with 28.0.4)
+- **Terraform**: 1.10 or later for infrastructure work
 
-### Installation (Required First Step)
+### Installation
 
-**ALWAYS run this before any other command:**
+Install dependencies before running the API or its tests:
 
 ```bash
 pip install -r requirements.txt
@@ -64,7 +67,7 @@ cd src && python -m pytest -vv
 ```
 
 **Test execution time**: ~5 seconds
-**Expected result**: 11 tests pass
+**Expected result**: 17 parametrized cases pass
 **Test coverage**:
 - GET endpoint with/without query parameter
 - POST endpoint with/without body data
@@ -122,6 +125,7 @@ The container listens internally on **port 80** (required for AWS ECS). The `-p 
    - `all.json`: Complete dataset (70,926 word entries)
    - `0.json` through `69.json`: 1000 word entries each
    - `70.json`: 926 word entries (remaining from 70,926 / 1000 pagination)
+5. **GET /data/v1.2.1/{file}.json** - Serve the newer versioned dataset
 
 **Note**: JSON files are formatted with pretty-printing, so line counts are much higher than entry counts (e.g., 70.json has 926 entries but ~37,000 lines).
 
@@ -170,12 +174,21 @@ The container listens internally on **port 80** (required for AWS ECS). The `-p 
 **Trigger**: Push/PR changes touching `terraform/**`, manual workflow dispatch
 **Steps**:
 1. Checkout repository
-2. Set up Terraform
+2. Set up Terraform 1.10
 3. Run `terraform fmt -check -recursive`
-4. Run `terraform init -backend=false`
-5. Run `terraform validate`
+4. Initialize without a backend and validate the application infrastructure configuration
+5. Initialize without a backend, validate, and run `terraform test` in `terraform/bootstrap`
 
-**Purpose**: Prevent invalid infrastructure code from being merged.
+**Purpose**: Check configuration and bootstrap tests without AWS deployment. CI does not run a real plan or apply.
+
+### Infrastructure status and deployment
+
+- The Terraform infrastructure and separate S3 backend bootstrap are merged on `iac`. The last recorded status is that AWS resources have not yet been created or applied from these configurations; do not assume the service is running.
+- Follow the README and issue #19 for bootstrap, review, deployment, verification, and teardown plans. Review and approve each saved plan before applying; do not enable automatic apply until the deployment is stable.
+- Use Terraform 1.10 or later. The application stack uses an encrypted, versioned S3 backend with S3-native lockfiles, not DynamoDB. Bootstrap state is local: protect it, retain a secure backup, and avoid concurrent bootstrap operations.
+- Bootstrap the state bucket first, initialize the application backend, then plan the application stack with `desired_count=0`. After review and apply, push the image separately and review another plan to start tasks.
+- Verify ECS tasks and CloudWatch logs, target-group health, and the ALB endpoints. The ALB health check must use `/health`; `GET /` without `s` returns HTTP 400.
+- Teardown and recreation, pull-request plan checks, approval-gated apply automation, and promotion to `main` remain to be verified or implemented. Do not destroy the protected state bucket as part of application stack teardown.
 
 ## Code Architecture
 
@@ -220,7 +233,7 @@ From requirements.txt (75 packages total):
 **Note**: This only applies when running FastAPI **directly** (outside Docker). Inside Docker the process runs as root, so port 80 works fine. For local development outside Docker, use `--port 8000` or `--port 8080`.
 
 ### ⚠️ CRITICAL: Do NOT Change the Container Port
-**The Dockerfile MUST expose port 80.** AWS ECS task definitions and load-balancer health checks are hard-coded to target port 80. Changing this port will immediately break the production service.
+**The container MUST listen on port 80.** The Terraform ECS task definition and load balancer target group use port 80. Changing the container port without coordinated infrastructure changes would break the deployment.
 - ✅ Correct: `CMD ["fastapi", "run", "main.py", "--port", "80"]`
 - ❌ Wrong:   `CMD ["fastapi", "run", "main.py", "--port", "5000"]` (or any other port)
 
@@ -234,14 +247,14 @@ If you need to run the container locally on a different host port, use `-p <host
 
 ### Testing Your Changes
 
-1. **ALWAYS install dependencies first**: `pip install -r requirements.txt`
+1. Install dependencies if needed for API work: `pip install -r requirements.txt`
 2. **Run tests from src/ directory**: `cd src && python -m pytest -vv`
 3. **Test locally with dev server**: `cd src && fastapi dev main.py --port 8000`
 4. **Verify API responses**: Check http://127.0.0.1:8000/docs for interactive testing
 
 ### Validating Changes Before PR
 
-1. Run the test suite: `cd src && python -m pytest -vv` (must pass all 11 tests)
+1. Run the test suite: `cd src && python -m pytest -vv` (17 parametrized cases)
 2. Build Docker image: `docker build -t rbnlp .`
 3. Test containerized app: `docker run -d -p 5000:80 rbnlp && node testContainer.js http://localhost:5000`
 
@@ -260,7 +273,7 @@ Update `src/test_main.py` if you:
 - **Data files are committed**: The src/data/ directory contains 180MB+ of static JSON (version-controlled)
 - **Submodule dependency**: German-Words submodule must be initialized for production deployment
 - **Python version locked**: Dockerfile and workflow explicitly use Python 3.12
-- **Terraform source of truth**: ECS cluster/service/task definition and ALB resources are managed in `terraform/`
+- **Terraform source of truth**: ECS cluster/service/task definition and ALB resources are defined in `terraform/`; successful AWS provisioning is not yet verified.
 
 ## Trust These Instructions
 
