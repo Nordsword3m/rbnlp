@@ -6,6 +6,9 @@ resource "aws_ecs_cluster" "main" {
     value = "disabled"
   }
 
+  lifecycle {
+    ignore_changes = [service_connect_defaults]
+  }
 }
 
 resource "aws_ecs_cluster_capacity_providers" "main" {

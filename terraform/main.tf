@@ -108,5 +108,5 @@ resource "aws_iam_role_policy_attachment" "execution" {
 
 resource "aws_cloudwatch_log_group" "main" {
   name              = "/ecs/${var.name}"
-  retention_in_days = 30
+  retention_in_days = 0
 }
