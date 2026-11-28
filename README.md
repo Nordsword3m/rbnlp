@@ -101,3 +101,29 @@ Each dataset version provides:
 |---------|--------------|-------------------|
 | v1.2.0  | 70,926       | `70.json` (926 entries) |
 | v1.2.1  | 70,862       | `71.json` (33 entries) |
+
+## Infrastructure
+
+The `terraform/` configuration creates a new VPC with public subnets, an internet-facing HTTP ALB, ECR, and an ECS Fargate service using FARGATE_SPOT. It does not create a NAT gateway. Tasks have public IPs, but accept inbound HTTP only from the ALB. The defaults use `eu-west-2`, the name `rbnlp`, and one task; see `terraform/variables.tf` for CIDRs, CPU, memory, image URI, and other overrides. FARGATE_SPOT capacity can be interrupted or unavailable.
+
+The infrastructure workflow only formats and validates; it does not apply changes. Application image builds and deployments remain separate. Terraform currently uses local state: protect and retain the state file, never commit it, and do not use this setup concurrently. Remote state and locking are a later milestone.
+
+For a fresh repository, the default image (`<created ECR URI>:latest`) does not exist yet. With AWS credentials configured, first review and apply a plan with zero tasks, then build and push the application image separately:
+
+```bash
+terraform -chdir=terraform init -backend=false
+terraform -chdir=terraform fmt -check -recursive
+terraform -chdir=terraform validate
+terraform -chdir=terraform plan -var='desired_count=0' -out=tfplan
+terraform -chdir=terraform apply tfplan
+
+ECR_URI=$(terraform -chdir=terraform output -raw ecr_repository_url)
+aws ecr get-login-password --region eu-west-2 | docker login --username AWS --password-stdin "${ECR_URI%%/*}"
+docker build -t "$ECR_URI:latest" .
+docker push "$ECR_URI:latest"
+
+terraform -chdir=terraform plan -out=tfplan
+terraform -chdir=terraform apply tfplan
+```
+
+Use the same variable overrides on both plans, including `desired_count` if a value other than the default is wanted. If overriding `region`, use that region for the ECR login too. Alternatively, specify an existing accessible image via `container_image`. Review every plan before applying and verify `/health` through the `load_balancer_dns_name` output. An ECR repository containing images must be emptied before Terraform can destroy it.
