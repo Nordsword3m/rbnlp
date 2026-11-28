@@ -7,10 +7,14 @@ on:
   pull_request:
     paths:
       - 'terraform/**'
+  pull_request_target:
+    paths:
+      - 'terraform/**'
   workflow_dispatch:
 
 jobs:
   validate:
+    if: ${{ github.event_name != 'pull_request_target' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -49,8 +53,10 @@ jobs:
     if: >-
       ${{
         vars.AWS_TERRAFORM_PLAN_ROLE_ARN != '' &&
+        vars.AWS_TERRAFORM_STATE_BUCKET != '' &&
+        vars.AWS_TERRAFORM_STATE_REGION != '' &&
         (
-          (github.event_name == 'pull_request' &&
+          (github.event_name == 'pull_request_target' &&
            github.event.pull_request.head.repo.full_name == github.repository) ||
           (github.event_name == 'workflow_dispatch' &&
            github.ref == 'refs/heads/main')
@@ -66,6 +72,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v3
@@ -77,15 +85,24 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_TERRAFORM_PLAN_ROLE_ARN }}
           role-session-name: rbnlp-github-actions-plan
-          aws-region: eu-west-2
+          aws-region: ${{ vars.AWS_TERRAFORM_STATE_REGION != '' && vars.AWS_TERRAFORM_STATE_REGION || 'eu-west-2' }}
 
       - name: Initialize Terraform backend
         run: |
-          account_id=$(aws sts get-caller-identity --query Account --output text)
+          state_bucket='${{ vars.AWS_TERRAFORM_STATE_BUCKET }}'
+          state_region='${{ vars.AWS_TERRAFORM_STATE_REGION }}'
+          if [[ -z "$state_bucket" ]]; then
+            echo "::error::Set repository variable AWS_TERRAFORM_STATE_BUCKET to the Terraform backend S3 bucket name."
+            exit 1
+          fi
+          if [[ -z "$state_region" ]]; then
+            echo "::error::Set repository variable AWS_TERRAFORM_STATE_REGION to the Terraform backend bucket region."
+            exit 1
+          fi
           terraform init -input=false \
-            -backend-config="bucket=rbnlp-tfstate-${account_id}" \
+            -backend-config="bucket=${state_bucket}" \
             -backend-config="key=rbnlp/terraform.tfstate" \
-            -backend-config="region=eu-west-2"
+            -backend-config="region=${state_region}"
 
       - name: Create Terraform plan
         run: terraform plan -input=false -lock-timeout=5m -no-color

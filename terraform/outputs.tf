@@ -33,6 +33,16 @@ output "github_actions_plan_role_arn" {
   value       = aws_iam_role.github_actions_plan.arn
 }
 
+output "terraform_state_backend_bucket_name" {
+  description = "Terraform backend bucket name expected by the plan role and workflow."
+  value       = local.terraform_state_bucket_name
+}
+
+output "terraform_state_backend_region" {
+  description = "Terraform backend bucket region expected by the plan role and workflow."
+  value       = coalesce(var.terraform_state_bucket_region, var.region)
+}
+
 output "log_group_name" {
   description = "The CloudWatch log group for application logs."
   value       = aws_cloudwatch_log_group.main.name

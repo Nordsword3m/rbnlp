@@ -171,7 +171,13 @@ The container listens internally on **port 80** (required for AWS ECS). The `-p 
 
 ### Terraform plan role
 
-The `AWS_TERRAFORM_PLAN_ROLE_ARN` repository variable enables AWS-backed plans for same-repository pull requests and manual workflow dispatches from `main`. The role can read the application state and AWS infrastructure and can write/delete only the S3 state lock file; it cannot apply changes. Fork PRs skip the plan job and still run offline validation. Plan output is available in Actions logs; do not upload plan files because they can contain state data. Apply the Terraform role changes manually after reviewing a plan, then set the variable from `terraform output -raw github_actions_plan_role_arn`. Until configured, AWS-backed plans are skipped.
+The `AWS_TERRAFORM_PLAN_ROLE_ARN` repository variable enables AWS-backed plans for same-repository pull requests through `pull_request_target` and manual workflow dispatches from `main`. The role trust is pinned to `.github/workflows/terraform-validate.yml` on `main` so fork PR code cannot broaden AWS access. The role can read Terraform state and infrastructure, and can write state and lock objects required for refresh and lock handling; it cannot apply changes. Fork PRs skip the plan job and still run offline validation. Plan output is available in Actions logs; do not upload plan files because they can contain state data. Apply the Terraform role changes manually after review, then set these repository variables:
+
+- `AWS_TERRAFORM_PLAN_ROLE_ARN` from `terraform -chdir=terraform output -raw github_actions_plan_role_arn`
+- `AWS_TERRAFORM_STATE_BUCKET` from `terraform -chdir=terraform output -raw terraform_state_backend_bucket_name`
+- `AWS_TERRAFORM_STATE_REGION` from `terraform -chdir=terraform output -raw terraform_state_backend_region`
+
+Until configured, AWS-backed plans are skipped.
 
 ### terraform-validate.yml (Runs on Terraform Changes)
 
@@ -183,7 +189,7 @@ The `AWS_TERRAFORM_PLAN_ROLE_ARN` repository variable enables AWS-backed plans f
 4. Initialize without a backend, validate, and run tests for the application infrastructure configuration
 5. Initialize without a backend, validate, and run `terraform test` in `terraform/bootstrap`
 
-**Purpose**: Run formatting, validation, and bootstrap tests. A separate job creates an AWS-backed plan for same-repository pull requests and manual dispatches from `main` once `AWS_TERRAFORM_PLAN_ROLE_ARN` is configured. CI does not apply Terraform.
+**Purpose**: Run formatting, validation, and bootstrap tests. A separate job creates an AWS-backed plan for same-repository pull requests (`pull_request_target`) and manual dispatches from `main` once plan role and backend variables are configured. CI does not apply Terraform.
 
 ### Infrastructure status and deployment
 
