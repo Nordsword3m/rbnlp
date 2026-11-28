@@ -105,13 +105,15 @@ Each dataset version provides:
 
 ## Infrastructure
 
-The infrastructure configuration and remote-state bootstrap are merged on `iac`; the last recorded status is that no AWS resources have been created or applied from them. Provisioning, application health checks, and teardown/recreation still need to be verified. See [the infrastructure epic](https://github.com/Nordsword3m/rbnlp/issues/19) for progress.
+The infrastructure configuration and remote-state bootstrap are merged on `iac`. The state bucket has been bootstrapped and the application backend initialized. After an initial partial apply, an existing ECS cluster, ECR repository, and log group were imported and a reviewed follow-up plan was applied with zero tasks. The application has not yet been started or verified. See [the infrastructure epic](https://github.com/Nordsword3m/rbnlp/issues/19) for progress.
 
 The `terraform/` configuration defines a new VPC with public subnets, an internet-facing HTTP ALB, ECR, and an ECS Fargate service using FARGATE_SPOT. It does not create a NAT gateway. Tasks have public IPs, but accept inbound HTTP only from the ALB. The defaults use `eu-west-2`, the name `rbnlp`, and one task; see `terraform/variables.tf` for CIDRs, CPU, memory, image URI, and other overrides. FARGATE_SPOT capacity can be interrupted or unavailable.
 
+The application log group retains logs indefinitely, which can incur ongoing storage costs. Terraform leaves the ECS cluster's Service Connect default namespace unmanaged so an existing setting is preserved; changes to that setting must be managed separately.
+
 The Terraform workflow checks formatting, validates both configurations, and runs bootstrap tests; it does not plan or apply. Application image builds and deployments remain separate. The application infrastructure uses an S3 backend with versioning, encryption, and S3-native state locking (no DynamoDB table). The state bucket must be bootstrapped separately before initializing the application configuration. Bootstrap state itself remains local: protect it, retain a secure backup, and do not run bootstrap operations concurrently. Never commit state, plans, credentials, or sensitive values. The state bucket has Terraform deletion protection enabled.
 
-The next steps are to review and approve the bootstrap plan, initialize the S3 backend, then review and approve an application infrastructure plan. Apply only reviewed plans; automatic apply, pull-request plan checks, and approval-gated automation remain future work.
+The next step for the provisioned environment is to inspect existing ECR images, push the application image separately, then review and approve a plan to start tasks. The steps below describe a fresh bootstrap and deployment; do not repeat bootstrap or blindly reapply an old plan for an existing environment. Automatic apply, pull-request plan checks, and approval-gated automation remain future work.
 
 ### Bootstrap the Terraform backend
 

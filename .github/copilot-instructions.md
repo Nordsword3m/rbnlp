@@ -183,10 +183,11 @@ The container listens internally on **port 80** (required for AWS ECS). The `-p 
 
 ### Infrastructure status and deployment
 
-- The Terraform infrastructure and separate S3 backend bootstrap are merged on `iac`. The last recorded status is that AWS resources have not yet been created or applied from these configurations; do not assume the service is running.
+- The Terraform infrastructure and separate S3 backend bootstrap are merged on `iac`. The state bucket and backend have been initialized. After a partial application apply, the existing ECS cluster, ECR repository, and log group were imported and a reviewed follow-up plan was applied with zero tasks. The application has not yet been started or verified.
 - Follow the README and issue #19 for bootstrap, review, deployment, verification, and teardown plans. Review and approve each saved plan before applying; do not enable automatic apply until the deployment is stable.
 - Use Terraform 1.10 or later. The application stack uses an encrypted, versioned S3 backend with S3-native lockfiles, not DynamoDB. Bootstrap state is local: protect it, retain a secure backup, and avoid concurrent bootstrap operations.
-- Bootstrap the state bucket first, initialize the application backend, then plan the application stack with `desired_count=0`. After review and apply, push the image separately and review another plan to start tasks.
+- For a fresh environment, bootstrap the state bucket first, initialize the application backend, and apply a reviewed plan with `desired_count=0`. For the current environment, inspect existing ECR images before pushing the application image separately, then review a plan to start tasks.
+- The log group retains logs indefinitely. Terraform ignores changes to the ECS cluster's Service Connect default namespace to preserve its existing setting; manage that setting separately.
 - Verify ECS tasks and CloudWatch logs, target-group health, and the ALB endpoints. The ALB health check must use `/health`; `GET /` without `s` returns HTTP 400.
 - Teardown and recreation, pull-request plan checks, approval-gated apply automation, and promotion to `main` remain to be verified or implemented. Do not destroy the protected state bucket as part of application stack teardown.
 
