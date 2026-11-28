@@ -9,6 +9,9 @@ on:
       - 'terraform/**'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -33,6 +36,9 @@ jobs:
       - name: Terraform Validate
         run: terraform validate
 
+      - name: Terraform Test
+        run: terraform test
+
       - name: Bootstrap Terraform Init
         run: terraform -chdir=bootstrap init -backend=false
 
@@ -41,3 +47,50 @@ jobs:
 
       - name: Bootstrap Terraform Test
         run: terraform -chdir=bootstrap test
+
+  plan:
+    if: >-
+      ${{
+        vars.AWS_TERRAFORM_PLAN_ROLE_ARN != '' &&
+        vars.AWS_TERRAFORM_STATE_BUCKET != '' &&
+        vars.AWS_TERRAFORM_STATE_REGION != '' &&
+        github.event_name == 'workflow_dispatch' &&
+        github.ref == 'refs/heads/main'
+      }}
+    runs-on: ubuntu-latest
+    env:
+      TF_VAR_terraform_state_bucket_name: ${{ vars.AWS_TERRAFORM_STATE_BUCKET }}
+      TF_VAR_terraform_state_bucket_region: ${{ vars.AWS_TERRAFORM_STATE_REGION }}
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: terraform
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.10"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_TERRAFORM_PLAN_ROLE_ARN }}
+          role-session-name: rbnlp-github-actions-plan
+          aws-region: ${{ vars.AWS_TERRAFORM_STATE_REGION }}
+
+      - name: Initialize Terraform backend
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${TF_VAR_terraform_state_bucket_name}" \
+            -backend-config="key=rbnlp/terraform.tfstate" \
+            -backend-config="region=${TF_VAR_terraform_state_bucket_region}"
+
+      - name: Create Terraform plan
+        run: terraform plan -input=false -lock-timeout=5m -no-color

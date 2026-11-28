@@ -107,34 +107,43 @@ Each dataset version provides:
 
 ## Infrastructure
 
-The infrastructure configuration and remote-state bootstrap are merged on `iac`. The state bucket has been bootstrapped and the application backend initialized. Existing ECS, ECR, and log-group resources were imported; the infrastructure and application are now running under Terraform. One task is healthy, and `/health`, the NLP endpoint, and `/data/v1.2.1/71.json` have been verified through the ALB. See [the infrastructure epic](https://github.com/Nordsword3m/rbnlp/issues/19) for progress.
+The infrastructure configuration and remote-state bootstrap are merged on `main`. The state bucket has been bootstrapped and the application backend initialized. Existing ECS, ECR, and log-group resources were imported; the infrastructure and application are now running under Terraform. The OIDC application deployment has succeeded, and one task is healthy. See [the infrastructure epic](https://github.com/Nordsword3m/rbnlp/issues/19) for progress.
 
-The `terraform/` configuration defines a new VPC with public subnets, an internet-facing HTTP ALB, ECR, and an ECS Fargate service using FARGATE_SPOT. It does not create a NAT gateway. Tasks have public IPs, but accept inbound HTTP only from the ALB. The defaults use `eu-west-2`, the name `rbnlp`, and one task; see `terraform/variables.tf` for CIDRs, CPU, memory, image URI, and other overrides. FARGATE_SPOT capacity can be interrupted or unavailable.
+The `terraform/` configuration defines a new VPC with public subnets, an internet-facing ALB, ECR, and an ECS Fargate service using FARGATE_SPOT. The intended public URL is `https://redenbot.com`: TLS terminates at the ALB, HTTP redirects to HTTPS, and the ALB forwards HTTP to the container on port 80. The public Route 53 hosted zone must already exist in the same AWS account and be authoritative for `redenbot.com`. It does not create a NAT gateway. Tasks have public IPs, but accept inbound HTTP only from the ALB. The defaults use `eu-west-2`, the name `rbnlp`, and one task; see `terraform/variables.tf` for CIDRs, CPU, memory, image URI, and other overrides. FARGATE_SPOT capacity can be interrupted or unavailable.
+
+### HTTPS and DNS cutover
+
+The HTTPS configuration requests a regional ACM certificate, creates its Route 53 DNS validation record, and waits for issuance before creating the HTTPS listener. It then points the `redenbot.com` A record at the ALB and redirects port 80 to HTTPS. The ALB's AWS hostname is not covered by the certificate; use `redenbot.com` for HTTPS.
+
+Before applying, inspect the public hosted zone, confirm domain delegation, and review existing A, AAAA, and ACM validation records. The apex DNS change sends existing `redenbot.com` traffic to this API; stale AAAA records can send IPv6 clients elsewhere. Terraform does not overwrite existing records by default. If an A record already exists, agree on the cutover and import it into `aws_route53_record.application` before planning; resolve any pre-existing validation record or conflicting AAAA record deliberately. Review the saved plan for all DNS changes before applying, and account for DNS propagation and certificate issuance time. Keep the ACM validation record for automatic renewal.
+
+After applying, verify the certificate, target health, `https://redenbot.com/health`, the NLP and data endpoints, and that HTTP redirects to HTTPS. Until the reviewed change is applied and verified, the deployed service still uses HTTP.
 
 The application log group retains logs indefinitely, which can incur ongoing storage costs. Terraform leaves the ECS cluster's Service Connect default namespace unmanaged so an existing setting is preserved; changes to that setting must be managed separately.
 
-The Terraform workflow checks formatting, validates both configurations, and runs bootstrap tests; it does not plan or apply. Application image builds and deployments remain separate. The application infrastructure uses an S3 backend with versioning, encryption, and S3-native state locking (no DynamoDB table). The state bucket must be bootstrapped separately before initializing the application configuration. Bootstrap state itself remains local: protect it, retain a secure backup, and do not run bootstrap operations concurrently. Never commit state, plans, credentials, or sensitive values. The state bucket has Terraform deletion protection enabled.
+The Terraform workflow checks formatting, validates both configurations, and runs bootstrap tests. Pull requests receive offline validation only. An AWS-backed plan can be started manually from `main` with `workflow_dispatch` when the required repository variables are configured; it plans the trusted `main` commit, not PR changes. Review PR plans on a trusted workstation before merging. Plan output is retained in the Actions log and no plan artifact is uploaded. Application image builds and deployments remain separate. The application infrastructure uses an S3 backend with versioning, encryption, and S3-native state locking (no DynamoDB table). Bootstrap state itself remains local: protect it, retain a secure backup, and do not run bootstrap operations concurrently. Never commit state, plans, credentials, or sensitive values. The state bucket has Terraform deletion protection enabled.
+
+The Terraform-managed plan role trusts this repository's `main` branch identity, including any workflow running on `main`; protect that branch and review workflow changes. It can read the application state and AWS infrastructure, and can write state and lock objects needed for refresh plus lock cleanup; it cannot apply infrastructure changes. To bootstrap plan checks, review and apply the Terraform change that creates the role from a trusted AWS workstation, then set repository Actions variables from Terraform outputs:
+
+```bash
+terraform -chdir=terraform output -raw github_actions_plan_role_arn
+terraform -chdir=terraform output -raw terraform_state_backend_bucket_name
+terraform -chdir=terraform output -raw terraform_state_backend_region
+```
+
+- `AWS_TERRAFORM_PLAN_ROLE_ARN`: role ARN from `github_actions_plan_role_arn`
+- `AWS_TERRAFORM_STATE_BUCKET`: backend bucket from `terraform_state_backend_bucket_name`
+- `AWS_TERRAFORM_STATE_REGION`: backend region from `terraform_state_backend_region`
+
+Until these variables are set, the AWS-backed plan job is skipped while offline checks continue.
+
+The application variables `terraform_state_bucket_name` and `terraform_state_bucket_region` must match the actual backend. Their defaults match the bootstrap defaults (`rbnlp-tfstate-<account_id>` and `eu-west-2`), independently of the application name and region. If bootstrap used overrides, set both application variables to the bootstrap outputs for every local plan and apply, including the plan that creates the role. The workflow supplies them from the repository variables above; update the variables and role together if the backend changes.
 
 The application deployment workflow uses GitHub Actions OIDC. It runs only from `main` after promotion, pushes both a commit-specific tag and `latest`, updates ECS, and waits for the service to stabilize. Before pushing, it verifies that the ECS task definition uses `latest`. The Terraform-managed AWS role is restricted to this repository's `main` branch and only the ECR push and ECS task-definition read and service actions needed by the workflow. The role and workflow changes require a reviewed Terraform apply and a repository variable before the workflow can deploy; Terraform infrastructure applies remain manual.
 
-The currently running task definition uses a commit-specific image tag, whereas Terraform and the new deployment workflow use `latest`. Before enabling the workflow on `main`, retag the verified running image as `latest`, then review and apply a plan so Terraform's task definition also references `latest`:
+The ECS task definition uses the `latest` image tag. The application deployment role is managed by Terraform and the `AWS_DEPLOY_ROLE_ARN` repository variable is required by the main-branch application workflow.
 
-```bash
-ECR_URI=$(terraform -chdir=terraform output -raw ecr_repository_url)
-TASK_DEFINITION=$(terraform -chdir=terraform output -raw task_definition_arn)
-IMAGE=$(aws ecs describe-task-definition --task-definition "$TASK_DEFINITION" --region eu-west-2 --query 'taskDefinition.containerDefinitions[0].image' --output text)
-IMAGE_TAG=${IMAGE##*:}
-aws ecr get-login-password --region eu-west-2 | docker login --username AWS --password-stdin "${ECR_URI%%/*}"
-docker pull "$ECR_URI:$IMAGE_TAG"
-docker tag "$ECR_URI:$IMAGE_TAG" "$ECR_URI:latest"
-docker push "$ECR_URI:latest"
-terraform -chdir=terraform plan -var='desired_count=1' -out=tfplan
-terraform -chdir=terraform show tfplan
-```
-
-After review and approval, apply that plan. Then apply the deployment-role Terraform changes separately after they are merged to `iac`, and set the repository Actions variable `AWS_DEPLOY_ROLE_ARN` to `terraform -chdir=terraform output -raw github_actions_deploy_role_arn`. Do not enable the `main` workflow until the role is applied, the variable is configured, and the task definition points at `latest`.
-
-The bootstrap and deployment instructions below describe a fresh setup; do not repeat bootstrap or blindly reapply an old plan for an existing environment. Automatic Terraform apply, pull-request plan checks, and approval-gated infrastructure automation remain future work.
+The bootstrap and deployment instructions below describe a fresh setup; do not repeat bootstrap or blindly reapply an old plan for an existing environment. Terraform plan checks do not apply changes: review and apply infrastructure plans manually. Approval-gated infrastructure apply automation remains future work.
 
 ### Bootstrap the Terraform backend
 
@@ -160,6 +169,8 @@ Configure the main Terraform workspace to use the created backend. Use Terraform
 ```bash
 STATE_BUCKET=$(terraform -chdir=terraform/bootstrap output -raw state_bucket_name)
 STATE_REGION=$(terraform -chdir=terraform/bootstrap output -raw state_region)
+export TF_VAR_terraform_state_bucket_name="$STATE_BUCKET"
+export TF_VAR_terraform_state_bucket_region="$STATE_REGION"
 terraform -chdir=terraform init \
   -backend-config="bucket=$STATE_BUCKET" \
   -backend-config="key=rbnlp/terraform.tfstate" \
@@ -200,7 +211,7 @@ terraform -chdir=terraform apply tfplan
 
 Use the same variable overrides on both plans, except for `desired_count`, which starts at zero and should be set to the intended task count in the second plan. If overriding `region`, use that region for the ECR login too. Alternatively, specify an existing accessible image via `container_image`.
 
-Confirm ECS task startup and CloudWatch logs, target-group health, and the ALB's `/health`, `/?s=...`, and data endpoints using the `load_balancer_dns_name` output. `GET /` without `s` returns HTTP 400, so `/health` is the health-check path.
+Confirm ECS task startup and CloudWatch logs, target-group health, and `/health`, `/?s=...`, and data endpoints through `https://redenbot.com`. `GET /` without `s` returns HTTP 400, so `/health` is the health-check path.
 
 Teardown and recreation still need to be documented and tested. An ECR repository containing images must be emptied before the application stack can be destroyed. The separately managed state bucket is protected from Terraform destruction and should be retained, along with bootstrap state, while the application stack is torn down and recreated.
 

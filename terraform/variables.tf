@@ -15,6 +15,20 @@ variable "region" {
   default     = "eu-west-2"
 }
 
+variable "terraform_state_bucket_name" {
+  description = "S3 bucket name used by the Terraform backend. Defaults to rbnlp-tfstate-<account_id> when unset."
+  type        = string
+  default     = null
+  nullable    = true
+}
+
+variable "terraform_state_bucket_region" {
+  description = "AWS region of the Terraform backend state bucket. Defaults to eu-west-2 when unset."
+  type        = string
+  default     = "eu-west-2"
+  nullable    = false
+}
+
 variable "vpc_cidr" {
   description = "IPv4 CIDR block for the VPC."
   type        = string

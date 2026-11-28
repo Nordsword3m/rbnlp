@@ -169,6 +169,16 @@ The container listens internally on **port 80** (required for AWS ECS). The `-p 
 
 **Required repository variable**: `AWS_DEPLOY_ROLE_ARN`, set from the Terraform output after the role has been applied. The role trust is restricted to `repo:Nordsword3m/rbnlp:ref:refs/heads/main`; its permissions are limited to pushing to the rbnlp ECR repository and updating/describing the rbnlp ECS service. Do not add long-lived AWS access keys.
 
+### Terraform plan role
+
+The `AWS_TERRAFORM_PLAN_ROLE_ARN` repository variable enables AWS-backed manual plans from `main` only, not PR code. The role trusts any workflow on this repository's `main` branch, so protect that branch and review workflow changes. The role can read Terraform state and infrastructure, and can write state and lock objects required for refresh and lock handling; it cannot apply changes. All PRs receive offline validation only; review PR plans on a trusted workstation. Plan output is available in Actions logs; do not upload plan files because they can contain state data. Apply the Terraform role changes manually after review, then set these repository variables:
+
+- `AWS_TERRAFORM_PLAN_ROLE_ARN` from `terraform -chdir=terraform output -raw github_actions_plan_role_arn`
+- `AWS_TERRAFORM_STATE_BUCKET` from `terraform -chdir=terraform output -raw terraform_state_backend_bucket_name`
+- `AWS_TERRAFORM_STATE_REGION` from `terraform -chdir=terraform output -raw terraform_state_backend_region`
+
+Until configured, AWS-backed plans are skipped. Set the application Terraform variables `terraform_state_bucket_name` and `terraform_state_bucket_region` to the actual bootstrap outputs for local plans and applies when using non-default backend settings.
+
 ### terraform-validate.yml (Runs on Terraform Changes)
 
 **Trigger**: Push/PR changes touching `terraform/**`, manual workflow dispatch
@@ -176,10 +186,10 @@ The container listens internally on **port 80** (required for AWS ECS). The `-p 
 1. Checkout repository
 2. Set up Terraform 1.10
 3. Run `terraform fmt -check -recursive`
-4. Initialize without a backend and validate the application infrastructure configuration
+4. Initialize without a backend, validate, and run tests for the application infrastructure configuration
 5. Initialize without a backend, validate, and run `terraform test` in `terraform/bootstrap`
 
-**Purpose**: Check configuration and bootstrap tests without AWS deployment. CI does not run a real plan or apply.
+**Purpose**: Run formatting, validation, and bootstrap tests. A separate job creates an AWS-backed plan only for manual dispatches from `main` once plan role and backend variables are configured. CI does not apply Terraform.
 
 ### Infrastructure status and deployment
 
@@ -188,10 +198,11 @@ The container listens internally on **port 80** (required for AWS ECS). The `-p 
 - Use Terraform 1.10 or later. The application stack uses an encrypted, versioned S3 backend with S3-native lockfiles, not DynamoDB. Bootstrap state is local: protect it, retain a secure backup, and avoid concurrent bootstrap operations.
 - For a fresh environment, bootstrap the state bucket first, initialize the application backend, and apply a reviewed plan with `desired_count=0`. The current service has one healthy task; `/health`, the NLP endpoint, and `/data/v1.2.1/71.json` have returned HTTP 200 through the ALB.
 - The deployment workflow publishes both commit-specific and `latest` ECR tags. Before enabling automated deploys, retag the verified running image as `latest` and apply a reviewed plan so the Terraform task definition also references `latest`.
-- GitHub Actions deployment is restricted to `main` after promotion and uses a Terraform-managed OIDC role. Apply the role changes manually after review and set the repository variable `AWS_DEPLOY_ROLE_ARN`. Terraform apply remains manual; do not add automatic infrastructure applies.
+- GitHub Actions deployment is restricted to `main` and uses a Terraform-managed OIDC role. The first automated deployment has succeeded. Terraform apply remains manual; do not add automatic infrastructure applies.
 - The log group retains logs indefinitely. Terraform ignores changes to the ECS cluster's Service Connect default namespace to preserve its existing setting; manage that setting separately.
+- HTTPS is configured for `redenbot.com` using an ACM DNS-validated certificate and its existing public Route 53 zone. The ALB redirects HTTP to HTTPS and forwards to container port 80. Review DNS cutover and existing records before applying; do not assume HTTPS is live until verified.
 - Verify ECS tasks and CloudWatch logs, target-group health, and the ALB endpoints. The ALB health check must use `/health`; `GET /` without `s` returns HTTP 400.
-- Teardown and recreation, pull-request plan checks, approval-gated apply automation, and promotion to `main` remain to be verified or implemented. Do not destroy the protected state bucket as part of application stack teardown.
+- Teardown and recreation and approval-gated apply automation remain to be verified or implemented. Do not destroy the protected state bucket as part of application stack teardown.
 
 ## Code Architecture
 
