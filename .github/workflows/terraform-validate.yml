@@ -38,3 +38,6 @@ jobs:
 
       - name: Bootstrap Terraform Validate
         run: terraform -chdir=bootstrap validate
+
+      - name: Bootstrap Terraform Test
+        run: terraform -chdir=bootstrap test
