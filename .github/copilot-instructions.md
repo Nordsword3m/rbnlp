@@ -156,10 +156,10 @@ The container listens internally on **port 80** (required for AWS ECS). The `-p 
 
 **Job 2: build-and-deploy** (requires test-container success)
 1. Checkout with submodules
-2. Configure AWS credentials (requires secrets)
+2. Authenticate with AWS through OIDC using the Terraform-managed deploy role
 3. Login to Amazon ECR
-4. Build and push Docker image to ECR
-5. Deploy to ECS cluster (forces new deployment)
+4. Build and push a commit-specific tag and `latest`
+5. Force a new ECS deployment and wait for the service to stabilize
 
 **Environment variables**:
 - `ECR_IMAGE`: rbnlp
@@ -167,7 +167,7 @@ The container listens internally on **port 80** (required for AWS ECS). The `-p 
 - `ECS_SERVICE`: rbnlp-service
 - `AWS_REGION`: eu-west-2
 
-**Required secrets**: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ACCOUNT_ID`
+**Required repository variable**: `AWS_DEPLOY_ROLE_ARN`, set from the Terraform output after the role has been applied. The role trust is restricted to `repo:Nordsword3m/rbnlp:ref:refs/heads/main`; its permissions are limited to pushing to the rbnlp ECR repository and updating/describing the rbnlp ECS service. Do not add long-lived AWS access keys.
 
 ### terraform-validate.yml (Runs on Terraform Changes)
 
@@ -183,10 +183,12 @@ The container listens internally on **port 80** (required for AWS ECS). The `-p 
 
 ### Infrastructure status and deployment
 
-- The Terraform infrastructure and separate S3 backend bootstrap are merged on `iac`. The state bucket and backend have been initialized. After a partial application apply, the existing ECS cluster, ECR repository, and log group were imported and a reviewed follow-up plan was applied with zero tasks. The application has not yet been started or verified.
+- The Terraform infrastructure and separate S3 backend bootstrap are merged on `iac`. The state bucket and backend have been initialized. Existing ECS, ECR, and log-group resources were imported, and a reviewed plan deployed one task.
 - Follow the README and issue #19 for bootstrap, review, deployment, verification, and teardown plans. Review and approve each saved plan before applying; do not enable automatic apply until the deployment is stable.
 - Use Terraform 1.10 or later. The application stack uses an encrypted, versioned S3 backend with S3-native lockfiles, not DynamoDB. Bootstrap state is local: protect it, retain a secure backup, and avoid concurrent bootstrap operations.
-- For a fresh environment, bootstrap the state bucket first, initialize the application backend, and apply a reviewed plan with `desired_count=0`. For the current environment, inspect existing ECR images before pushing the application image separately, then review a plan to start tasks.
+- For a fresh environment, bootstrap the state bucket first, initialize the application backend, and apply a reviewed plan with `desired_count=0`. The current service has one healthy task; `/health`, the NLP endpoint, and `/data/v1.2.1/71.json` have returned HTTP 200 through the ALB.
+- The deployment workflow publishes both commit-specific and `latest` ECR tags. Before enabling automated deploys, retag the verified running image as `latest` and apply a reviewed plan so the Terraform task definition also references `latest`.
+- GitHub Actions deployment is restricted to `main` after promotion and uses a Terraform-managed OIDC role. Apply the role changes manually after review and set the repository variable `AWS_DEPLOY_ROLE_ARN`. Terraform apply remains manual; do not add automatic infrastructure applies.
 - The log group retains logs indefinitely. Terraform ignores changes to the ECS cluster's Service Connect default namespace to preserve its existing setting; manage that setting separately.
 - Verify ECS tasks and CloudWatch logs, target-group health, and the ALB endpoints. The ALB health check must use `/health`; `GET /` without `s` returns HTTP 400.
 - Teardown and recreation, pull-request plan checks, approval-gated apply automation, and promotion to `main` remain to be verified or implemented. Do not destroy the protected state bucket as part of application stack teardown.
@@ -274,7 +276,7 @@ Update `src/test_main.py` if you:
 - **Data files are committed**: The src/data/ directory contains 180MB+ of static JSON (version-controlled)
 - **Submodule dependency**: German-Words submodule must be initialized for production deployment
 - **Python version locked**: Dockerfile and workflow explicitly use Python 3.12
-- **Terraform source of truth**: ECS cluster/service/task definition and ALB resources are defined in `terraform/`; successful AWS provisioning is not yet verified.
+- **Terraform source of truth**: ECS cluster/service/task definition and ALB resources are defined in `terraform/`; one task is healthy and the ALB endpoints have been verified.
 
 ## Trust These Instructions
 

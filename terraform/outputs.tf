@@ -23,6 +23,11 @@ output "execution_role_arn" {
   value       = aws_iam_role.execution.arn
 }
 
+output "github_actions_deploy_role_arn" {
+  description = "The IAM role GitHub Actions assumes to publish images and deploy the ECS service."
+  value       = aws_iam_role.github_actions_deploy.arn
+}
+
 output "log_group_name" {
   description = "The CloudWatch log group for application logs."
   value       = aws_cloudwatch_log_group.main.name
