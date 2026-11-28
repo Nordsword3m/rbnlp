@@ -132,7 +132,7 @@ terraform -chdir=terraform plan -var='desired_count=1' -out=tfplan
 terraform -chdir=terraform show tfplan
 ```
 
-After review and approval, apply that plan. Then apply the deployment-role Terraform changes separately after they are merged to `iac`, and set the repository Actions variable `AWS_DEPLOY_ROLE_ARN` to `terraform output -raw github_actions_deploy_role_arn`. Do not enable the `main` workflow until the role is applied, the variable is configured, and the task definition points at `latest`.
+After review and approval, apply that plan. Then apply the deployment-role Terraform changes separately after they are merged to `iac`, and set the repository Actions variable `AWS_DEPLOY_ROLE_ARN` to `terraform -chdir=terraform output -raw github_actions_deploy_role_arn`. Do not enable the `main` workflow until the role is applied, the variable is configured, and the task definition points at `latest`.
 
 The bootstrap and deployment instructions below describe a fresh setup; do not repeat bootstrap or blindly reapply an old plan for an existing environment. Automatic Terraform apply, pull-request plan checks, and approval-gated infrastructure automation remain future work.
 

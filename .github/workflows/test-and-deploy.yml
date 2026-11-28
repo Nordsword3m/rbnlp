@@ -64,6 +64,8 @@ jobs:
         uses: aws-actions/amazon-ecr-login@v2
 
       - name: Verify Terraform-managed task definition uses latest
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
         run: |
           task_definition=$(aws ecs describe-services \
             --cluster "$ECS_CLUSTER" \
@@ -76,8 +78,8 @@ jobs:
             --region "$AWS_REGION" \
             --query "taskDefinition.containerDefinitions[0].image" \
             --output text)
-          if [[ "$image" != *:latest ]]; then
-            echo "::error::The ECS task definition must use the latest image tag before automated deployments are enabled."
+          if [[ "$image" != "$REGISTRY/$ECR_IMAGE:latest" ]]; then
+            echo "::error::The ECS task definition must use $REGISTRY/$ECR_IMAGE:latest before automated deployments are enabled."
             exit 1
           fi
 
@@ -92,7 +94,26 @@ jobs:
             ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_IMAGE }}:latest
 
       - name: Deploy to ECS
-        run: aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --force-new-deployment --region "$AWS_REGION"
+        run: |
+          deployment_id=$(aws ecs update-service \
+            --cluster "$ECS_CLUSTER" \
+            --service "$ECS_SERVICE" \
+            --force-new-deployment \
+            --region "$AWS_REGION" \
+            --query "service.deployments[?status=='PRIMARY'].id | [0]" \
+            --output text)
+          echo "DEPLOYMENT_ID=$deployment_id" >> "$GITHUB_ENV"
 
       - name: Wait for deployment to stabilize
-        run: aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" --region "$AWS_REGION"
+        run: |
+          aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" --region "$AWS_REGION"
+          rollout_state=$(aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --region "$AWS_REGION" \
+            --query "services[0].deployments[?id=='$DEPLOYMENT_ID'].rolloutState | [0]" \
+            --output text)
+          if [[ "$rollout_state" != "COMPLETED" ]]; then
+            echo "::error::Deployment $DEPLOYMENT_ID finished with rollout state $rollout_state."
+            exit 1
+          fi

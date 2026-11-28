@@ -1,5 +1,3 @@
-data "aws_caller_identity" "current" {}
-
 resource "aws_iam_openid_connect_provider" "github_actions" {
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
@@ -44,6 +42,7 @@ data "aws_iam_policy_document" "github_actions_deploy" {
     sid = "PushApplicationImage"
     actions = [
       "ecr:BatchCheckLayerAvailability",
+      "ecr:BatchGetImage",
       "ecr:CompleteLayerUpload",
       "ecr:InitiateLayerUpload",
       "ecr:PutImage",
@@ -70,7 +69,7 @@ data "aws_iam_policy_document" "github_actions_deploy" {
   statement {
     sid       = "ReadApplicationTaskDefinition"
     actions   = ["ecs:DescribeTaskDefinition"]
-    resources = ["arn:aws:ecs:${var.region}:${data.aws_caller_identity.current.account_id}:task-definition/${var.name}:*"]
+    resources = ["*"]
   }
 }
 
