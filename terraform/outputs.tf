@@ -28,6 +28,11 @@ output "github_actions_deploy_role_arn" {
   value       = aws_iam_role.github_actions_deploy.arn
 }
 
+output "github_actions_plan_role_arn" {
+  description = "The read-only IAM role GitHub Actions assumes to plan infrastructure changes."
+  value       = aws_iam_role.github_actions_plan.arn
+}
+
 output "log_group_name" {
   description = "The CloudWatch log group for application logs."
   value       = aws_cloudwatch_log_group.main.name

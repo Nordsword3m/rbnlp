@@ -107,34 +107,21 @@ Each dataset version provides:
 
 ## Infrastructure
 
-The infrastructure configuration and remote-state bootstrap are merged on `iac`. The state bucket has been bootstrapped and the application backend initialized. Existing ECS, ECR, and log-group resources were imported; the infrastructure and application are now running under Terraform. One task is healthy, and `/health`, the NLP endpoint, and `/data/v1.2.1/71.json` have been verified through the ALB. See [the infrastructure epic](https://github.com/Nordsword3m/rbnlp/issues/19) for progress.
+The infrastructure configuration and remote-state bootstrap are merged on `main`. The state bucket has been bootstrapped and the application backend initialized. Existing ECS, ECR, and log-group resources were imported; the infrastructure and application are now running under Terraform. The OIDC application deployment has succeeded, and one task is healthy. See [the infrastructure epic](https://github.com/Nordsword3m/rbnlp/issues/19) for progress.
 
 The `terraform/` configuration defines a new VPC with public subnets, an internet-facing HTTP ALB, ECR, and an ECS Fargate service using FARGATE_SPOT. It does not create a NAT gateway. Tasks have public IPs, but accept inbound HTTP only from the ALB. The defaults use `eu-west-2`, the name `rbnlp`, and one task; see `terraform/variables.tf` for CIDRs, CPU, memory, image URI, and other overrides. FARGATE_SPOT capacity can be interrupted or unavailable.
 
 The application log group retains logs indefinitely, which can incur ongoing storage costs. Terraform leaves the ECS cluster's Service Connect default namespace unmanaged so an existing setting is preserved; changes to that setting must be managed separately.
 
-The Terraform workflow checks formatting, validates both configurations, and runs bootstrap tests; it does not plan or apply. Application image builds and deployments remain separate. The application infrastructure uses an S3 backend with versioning, encryption, and S3-native state locking (no DynamoDB table). The state bucket must be bootstrapped separately before initializing the application configuration. Bootstrap state itself remains local: protect it, retain a secure backup, and do not run bootstrap operations concurrently. Never commit state, plans, credentials, or sensitive values. The state bucket has Terraform deletion protection enabled.
+The Terraform workflow checks formatting, validates both configurations, and runs bootstrap tests. For same-repository pull requests, it also creates an AWS-backed plan when `AWS_TERRAFORM_PLAN_ROLE_ARN` is configured; fork PRs only run offline validation. A manual plan can be started from `main` with `workflow_dispatch`. Plan output is retained in the Actions log and no plan artifact is uploaded. Application image builds and deployments remain separate. The application infrastructure uses an S3 backend with versioning, encryption, and S3-native state locking (no DynamoDB table). Bootstrap state itself remains local: protect it, retain a secure backup, and do not run bootstrap operations concurrently. Never commit state, plans, credentials, or sensitive values. The state bucket has Terraform deletion protection enabled.
+
+The Terraform-managed plan role is restricted to this repository's pull-request and `main` workflow identities. It can read the application state and AWS infrastructure, and can write/delete only the S3 lock file needed for Terraform locking; it cannot apply infrastructure changes. To bootstrap plan checks, review and apply the Terraform change that creates the role from a trusted AWS workstation, then set the repository Actions variable `AWS_TERRAFORM_PLAN_ROLE_ARN` to `terraform -chdir=terraform output -raw github_actions_plan_role_arn`. Until that variable is set, the AWS-backed plan job is skipped while offline checks continue. PR workflows must only be enabled for trusted repository contributors because they read Terraform state.
 
 The application deployment workflow uses GitHub Actions OIDC. It runs only from `main` after promotion, pushes both a commit-specific tag and `latest`, updates ECS, and waits for the service to stabilize. Before pushing, it verifies that the ECS task definition uses `latest`. The Terraform-managed AWS role is restricted to this repository's `main` branch and only the ECR push and ECS task-definition read and service actions needed by the workflow. The role and workflow changes require a reviewed Terraform apply and a repository variable before the workflow can deploy; Terraform infrastructure applies remain manual.
 
-The currently running task definition uses a commit-specific image tag, whereas Terraform and the new deployment workflow use `latest`. Before enabling the workflow on `main`, retag the verified running image as `latest`, then review and apply a plan so Terraform's task definition also references `latest`:
+The ECS task definition uses the `latest` image tag. The application deployment role is managed by Terraform and the `AWS_DEPLOY_ROLE_ARN` repository variable is required by the main-branch application workflow.
 
-```bash
-ECR_URI=$(terraform -chdir=terraform output -raw ecr_repository_url)
-TASK_DEFINITION=$(terraform -chdir=terraform output -raw task_definition_arn)
-IMAGE=$(aws ecs describe-task-definition --task-definition "$TASK_DEFINITION" --region eu-west-2 --query 'taskDefinition.containerDefinitions[0].image' --output text)
-IMAGE_TAG=${IMAGE##*:}
-aws ecr get-login-password --region eu-west-2 | docker login --username AWS --password-stdin "${ECR_URI%%/*}"
-docker pull "$ECR_URI:$IMAGE_TAG"
-docker tag "$ECR_URI:$IMAGE_TAG" "$ECR_URI:latest"
-docker push "$ECR_URI:latest"
-terraform -chdir=terraform plan -var='desired_count=1' -out=tfplan
-terraform -chdir=terraform show tfplan
-```
-
-After review and approval, apply that plan. Then apply the deployment-role Terraform changes separately after they are merged to `iac`, and set the repository Actions variable `AWS_DEPLOY_ROLE_ARN` to `terraform -chdir=terraform output -raw github_actions_deploy_role_arn`. Do not enable the `main` workflow until the role is applied, the variable is configured, and the task definition points at `latest`.
-
-The bootstrap and deployment instructions below describe a fresh setup; do not repeat bootstrap or blindly reapply an old plan for an existing environment. Automatic Terraform apply, pull-request plan checks, and approval-gated infrastructure automation remain future work.
+The bootstrap and deployment instructions below describe a fresh setup; do not repeat bootstrap or blindly reapply an old plan for an existing environment. Terraform plan checks do not apply changes: review and apply infrastructure plans manually. Approval-gated infrastructure apply automation remains future work.
 
 ### Bootstrap the Terraform backend
 
