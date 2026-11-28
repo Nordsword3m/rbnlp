@@ -86,23 +86,6 @@ resource "aws_ecr_repository" "main" {
   name = var.name
 }
 
-resource "aws_ecr_lifecycle_policy" "main" {
-  repository = aws_ecr_repository.main.name
-  policy = jsonencode({
-    rules = [{
-      rulePriority = 1
-      description  = "Expire untagged images after 90 days"
-      selection = {
-        tagStatus   = "untagged"
-        countType   = "sinceImagePushed"
-        countUnit   = "days"
-        countNumber = 90
-      }
-      action = { type = "expire" }
-    }]
-  })
-}
-
 data "aws_iam_policy_document" "execution_assume_role" {
   statement {
     actions = ["sts:AssumeRole"]
