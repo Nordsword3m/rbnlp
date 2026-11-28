@@ -1,7 +1,7 @@
 data "aws_caller_identity" "current" {}
 
 locals {
-  terraform_state_bucket_name = coalesce(var.terraform_state_bucket_name, "${var.name}-tfstate-${data.aws_caller_identity.current.account_id}")
+  terraform_state_bucket_name = coalesce(var.terraform_state_bucket_name, "rbnlp-tfstate-${data.aws_caller_identity.current.account_id}")
   terraform_state_bucket_arn  = "arn:aws:s3:::${local.terraform_state_bucket_name}"
   terraform_state_object_arn  = "${local.terraform_state_bucket_arn}/rbnlp/terraform.tfstate"
   terraform_lock_object_arn   = "${local.terraform_state_object_arn}.tflock"
@@ -25,18 +25,7 @@ data "aws_iam_policy_document" "github_actions_plan_assume_role" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values = [
-        "repo:Nordsword3m/rbnlp:pull_request_target",
-        "repo:Nordsword3m/rbnlp:ref:refs/heads/main",
-      ]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "token.actions.githubusercontent.com:job_workflow_ref"
-      values = [
-        "Nordsword3m/rbnlp/.github/workflows/terraform-validate.yml@refs/heads/main",
-      ]
+      values   = ["repo:Nordsword3m/rbnlp:ref:refs/heads/main"]
     }
   }
 }

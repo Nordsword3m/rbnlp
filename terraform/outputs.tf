@@ -29,7 +29,7 @@ output "github_actions_deploy_role_arn" {
 }
 
 output "github_actions_plan_role_arn" {
-  description = "The read-only IAM role GitHub Actions assumes to plan infrastructure changes."
+  description = "The IAM plan role, with permissions to write the state object and manage its lock."
   value       = aws_iam_role.github_actions_plan.arn
 }
 
@@ -40,7 +40,7 @@ output "terraform_state_backend_bucket_name" {
 
 output "terraform_state_backend_region" {
   description = "Terraform backend bucket region expected by the plan role and workflow."
-  value       = coalesce(var.terraform_state_bucket_region, var.region)
+  value       = var.terraform_state_bucket_region
 }
 
 output "log_group_name" {

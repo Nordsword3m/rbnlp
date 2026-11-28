@@ -7,9 +7,6 @@ on:
   pull_request:
     paths:
       - 'terraform/**'
-  pull_request_target:
-    paths:
-      - 'terraform/**'
   workflow_dispatch:
 
 permissions:
@@ -17,7 +14,6 @@ permissions:
 
 jobs:
   validate:
-    if: ${{ github.event_name != 'pull_request_target' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -58,14 +54,13 @@ jobs:
         vars.AWS_TERRAFORM_PLAN_ROLE_ARN != '' &&
         vars.AWS_TERRAFORM_STATE_BUCKET != '' &&
         vars.AWS_TERRAFORM_STATE_REGION != '' &&
-        (
-          (github.event_name == 'pull_request_target' &&
-           github.event.pull_request.head.repo.full_name == github.repository) ||
-          (github.event_name == 'workflow_dispatch' &&
-           github.ref == 'refs/heads/main')
-        )
+        github.event_name == 'workflow_dispatch' &&
+        github.ref == 'refs/heads/main'
       }}
     runs-on: ubuntu-latest
+    env:
+      TF_VAR_terraform_state_bucket_name: ${{ vars.AWS_TERRAFORM_STATE_BUCKET }}
+      TF_VAR_terraform_state_bucket_region: ${{ vars.AWS_TERRAFORM_STATE_REGION }}
     permissions:
       contents: read
       id-token: write
@@ -76,7 +71,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
 
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v3
@@ -88,24 +83,14 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_TERRAFORM_PLAN_ROLE_ARN }}
           role-session-name: rbnlp-github-actions-plan
-          aws-region: ${{ vars.AWS_TERRAFORM_STATE_REGION != '' && vars.AWS_TERRAFORM_STATE_REGION || 'eu-west-2' }}
+          aws-region: ${{ vars.AWS_TERRAFORM_STATE_REGION }}
 
       - name: Initialize Terraform backend
         run: |
-          state_bucket='${{ vars.AWS_TERRAFORM_STATE_BUCKET }}'
-          state_region='${{ vars.AWS_TERRAFORM_STATE_REGION }}'
-          if [[ -z "$state_bucket" ]]; then
-            echo "::error::Set repository variable AWS_TERRAFORM_STATE_BUCKET to the Terraform backend S3 bucket name."
-            exit 1
-          fi
-          if [[ -z "$state_region" ]]; then
-            echo "::error::Set repository variable AWS_TERRAFORM_STATE_REGION to the Terraform backend bucket region."
-            exit 1
-          fi
           terraform init -input=false \
-            -backend-config="bucket=${state_bucket}" \
+            -backend-config="bucket=${TF_VAR_terraform_state_bucket_name}" \
             -backend-config="key=rbnlp/terraform.tfstate" \
-            -backend-config="region=${state_region}"
+            -backend-config="region=${TF_VAR_terraform_state_bucket_region}"
 
       - name: Create Terraform plan
         run: terraform plan -input=false -lock-timeout=5m -no-color

@@ -121,9 +121,9 @@ After applying, verify the certificate, target health, `https://redenbot.com/hea
 
 The application log group retains logs indefinitely, which can incur ongoing storage costs. Terraform leaves the ECS cluster's Service Connect default namespace unmanaged so an existing setting is preserved; changes to that setting must be managed separately.
 
-The Terraform workflow checks formatting, validates both configurations, and runs bootstrap tests. For same-repository pull requests, it also creates an AWS-backed plan from `pull_request_target` when the required repository variables are configured; fork PRs only run offline validation. A manual plan can be started from `main` with `workflow_dispatch`. Plan output is retained in the Actions log and no plan artifact is uploaded. Application image builds and deployments remain separate. The application infrastructure uses an S3 backend with versioning, encryption, and S3-native state locking (no DynamoDB table). Bootstrap state itself remains local: protect it, retain a secure backup, and do not run bootstrap operations concurrently. Never commit state, plans, credentials, or sensitive values. The state bucket has Terraform deletion protection enabled.
+The Terraform workflow checks formatting, validates both configurations, and runs bootstrap tests. Pull requests receive offline validation only. An AWS-backed plan can be started manually from `main` with `workflow_dispatch` when the required repository variables are configured; it plans the trusted `main` commit, not PR changes. Review PR plans on a trusted workstation before merging. Plan output is retained in the Actions log and no plan artifact is uploaded. Application image builds and deployments remain separate. The application infrastructure uses an S3 backend with versioning, encryption, and S3-native state locking (no DynamoDB table). Bootstrap state itself remains local: protect it, retain a secure backup, and do not run bootstrap operations concurrently. Never commit state, plans, credentials, or sensitive values. The state bucket has Terraform deletion protection enabled.
 
-The Terraform-managed plan role is restricted to this repository's `pull_request_target` and `main` identities, and only when the job runs from `.github/workflows/terraform-validate.yml` on `main`. It can read the application state and AWS infrastructure, and can write state and lock objects needed for refresh plus lock cleanup; it cannot apply infrastructure changes. To bootstrap plan checks, review and apply the Terraform change that creates the role from a trusted AWS workstation, then set repository Actions variables from Terraform outputs:
+The Terraform-managed plan role trusts this repository's `main` branch identity, including any workflow running on `main`; protect that branch and review workflow changes. It can read the application state and AWS infrastructure, and can write state and lock objects needed for refresh plus lock cleanup; it cannot apply infrastructure changes. To bootstrap plan checks, review and apply the Terraform change that creates the role from a trusted AWS workstation, then set repository Actions variables from Terraform outputs:
 
 ```bash
 terraform -chdir=terraform output -raw github_actions_plan_role_arn
@@ -136,6 +136,8 @@ terraform -chdir=terraform output -raw terraform_state_backend_region
 - `AWS_TERRAFORM_STATE_REGION`: backend region from `terraform_state_backend_region`
 
 Until these variables are set, the AWS-backed plan job is skipped while offline checks continue.
+
+The application variables `terraform_state_bucket_name` and `terraform_state_bucket_region` must match the actual backend. Their defaults match the bootstrap defaults (`rbnlp-tfstate-<account_id>` and `eu-west-2`), independently of the application name and region. If bootstrap used overrides, set both application variables to the bootstrap outputs for every local plan and apply, including the plan that creates the role. The workflow supplies them from the repository variables above; update the variables and role together if the backend changes.
 
 The application deployment workflow uses GitHub Actions OIDC. It runs only from `main` after promotion, pushes both a commit-specific tag and `latest`, updates ECS, and waits for the service to stabilize. Before pushing, it verifies that the ECS task definition uses `latest`. The Terraform-managed AWS role is restricted to this repository's `main` branch and only the ECR push and ECS task-definition read and service actions needed by the workflow. The role and workflow changes require a reviewed Terraform apply and a repository variable before the workflow can deploy; Terraform infrastructure applies remain manual.
 
@@ -167,6 +169,8 @@ Configure the main Terraform workspace to use the created backend. Use Terraform
 ```bash
 STATE_BUCKET=$(terraform -chdir=terraform/bootstrap output -raw state_bucket_name)
 STATE_REGION=$(terraform -chdir=terraform/bootstrap output -raw state_region)
+export TF_VAR_terraform_state_bucket_name="$STATE_BUCKET"
+export TF_VAR_terraform_state_bucket_region="$STATE_REGION"
 terraform -chdir=terraform init \
   -backend-config="bucket=$STATE_BUCKET" \
   -backend-config="key=rbnlp/terraform.tfstate" \
