@@ -1,6 +1,31 @@
+output "vpc_id" {
+  description = "The created VPC ID."
+  value       = aws_vpc.main.id
+}
+
+output "public_subnet_ids" {
+  description = "The public subnet IDs."
+  value       = aws_subnet.public[*].id
+}
+
+output "ecr_repository_url" {
+  description = "The ECR repository URI, without an image tag."
+  value       = aws_ecr_repository.main.repository_url
+}
+
 output "task_definition_arn" {
   description = "The ARN of the managed task definition."
   value       = aws_ecs_task_definition.main.arn
+}
+
+output "execution_role_arn" {
+  description = "The ECS task execution role ARN."
+  value       = aws_iam_role.execution.arn
+}
+
+output "log_group_name" {
+  description = "The CloudWatch log group for application logs."
+  value       = aws_cloudwatch_log_group.main.name
 }
 
 output "cluster_name" {
@@ -16,6 +41,11 @@ output "ecs_service" {
 output "load_balancer" {
   description = "The created load balancer."
   value       = aws_lb.main.arn
+}
+
+output "load_balancer_dns_name" {
+  description = "The public DNS name of the load balancer."
+  value       = aws_lb.main.dns_name
 }
 
 output "listener" {

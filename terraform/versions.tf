@@ -10,5 +10,12 @@ terraform {
 }
 
 provider "aws" {
-  region = "eu-west-2"
+  region = var.region
+
+  default_tags {
+    tags = {
+      Environment = var.name
+      ManagedBy   = "Terraform"
+    }
+  }
 }

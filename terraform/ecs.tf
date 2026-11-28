@@ -1,14 +1,11 @@
 resource "aws_ecs_cluster" "main" {
-  name = var.ecs_cluster_name
+  name = "${var.name}-cluster"
 
   setting {
     name  = "containerInsights"
     value = "disabled"
   }
 
-  service_connect_defaults {
-    namespace = var.ecs_cluster_name
-  }
 }
 
 resource "aws_ecs_cluster_capacity_providers" "main" {
@@ -17,17 +14,17 @@ resource "aws_ecs_cluster_capacity_providers" "main" {
 }
 
 resource "aws_ecs_task_definition" "main" {
-  family                   = var.task_definition_family
+  family                   = var.name
   network_mode             = "awsvpc"
   requires_compatibilities = ["FARGATE"]
   cpu                      = var.task_cpu
   memory                   = var.task_memory
-  execution_role_arn       = var.execution_role_arn
+  execution_role_arn       = aws_iam_role.execution.arn
 
   container_definitions = jsonencode([
     {
       name  = "rbnlp"
-      image = var.container_image
+      image = var.container_image != null ? var.container_image : "${aws_ecr_repository.main.repository_url}:latest"
       portMappings = [
         {
           containerPort = 80
@@ -37,8 +34,8 @@ resource "aws_ecs_task_definition" "main" {
       logConfiguration = {
         logDriver = "awslogs"
         options = {
-          "awslogs-group"         = "/ecs/rbnlp"
-          "awslogs-region"        = "eu-west-2"
+          "awslogs-group"         = aws_cloudwatch_log_group.main.name
+          "awslogs-region"        = var.region
           "awslogs-stream-prefix" = "ecs"
         }
       }
@@ -47,14 +44,15 @@ resource "aws_ecs_task_definition" "main" {
 }
 
 resource "aws_ecs_service" "main" {
-  name                    = var.ecs_service_name
-  cluster                 = aws_ecs_cluster.main.arn
-  task_definition         = aws_ecs_task_definition.main.arn
-  scheduling_strategy     = "REPLICA"
-  desired_count           = 1
-  platform_version        = "LATEST"
-  enable_ecs_managed_tags = true
-  enable_execute_command  = false
+  name                              = "${var.name}-service"
+  cluster                           = aws_ecs_cluster.main.arn
+  task_definition                   = aws_ecs_task_definition.main.arn
+  scheduling_strategy               = "REPLICA"
+  desired_count                     = var.desired_count
+  platform_version                  = "LATEST"
+  enable_ecs_managed_tags           = true
+  enable_execute_command            = false
+  health_check_grace_period_seconds = 180
 
   capacity_provider_strategy {
     capacity_provider = "FARGATE_SPOT"
@@ -64,8 +62,8 @@ resource "aws_ecs_service" "main" {
 
   network_configuration {
     assign_public_ip = true
-    security_groups  = var.security_group_ids
-    subnets          = var.subnet_ids
+    security_groups  = [aws_security_group.task.id]
+    subnets          = aws_subnet.public[*].id
   }
 
   load_balancer {
@@ -82,5 +80,10 @@ resource "aws_ecs_service" "main" {
   deployment_maximum_percent         = 200
   deployment_minimum_healthy_percent = 100
 
-  depends_on = [aws_lb_listener.http]
+  depends_on = [
+    aws_lb_listener.http,
+    aws_ecs_cluster_capacity_providers.main,
+    aws_iam_role_policy_attachment.execution,
+    aws_route_table_association.public,
+  ]
 }

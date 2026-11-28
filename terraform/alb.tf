@@ -1,19 +1,22 @@
 resource "aws_lb" "main" {
-  name               = "rbnlp"
+  name               = var.name
+  internal           = false
   load_balancer_type = "application"
-  security_groups    = var.security_group_ids
-  subnets            = var.subnet_ids
+  security_groups    = [aws_security_group.alb.id]
+  subnets            = aws_subnet.public[*].id
+
+  depends_on = [aws_route_table_association.public]
 }
 
 resource "aws_lb_target_group" "main" {
-  name        = "rbnlp-tg"
+  name        = "${var.name}-tg"
   port        = 80
   protocol    = "HTTP"
   target_type = "ip"
-  vpc_id      = var.vpc_id
+  vpc_id      = aws_vpc.main.id
 
   health_check {
-    path     = "/"
+    path     = "/health"
     protocol = "HTTP"
   }
 
