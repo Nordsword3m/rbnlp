@@ -29,7 +29,7 @@ output "github_actions_deploy_role_arn" {
 }
 
 output "github_actions_plan_role_arn" {
-  description = "The IAM plan role, with permissions to write the state object and manage its lock."
+  description = "The IAM plan role, with read-only state access and permissions to manage the state lock file."
   value       = aws_iam_role.github_actions_plan.arn
 }
 
