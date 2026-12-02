@@ -193,7 +193,7 @@ If any required repository variables are missing, AWS-backed plans are skipped. 
 
 ### terraform-apply.yml (Manual, Approval-Gated Infrastructure Apply)
 
-The workflow runs only when manually dispatched from `main` with the explicit `apply` confirmation. Before use, create the role by applying Terraform from a trusted workstation and configure GitHub Environment `terraform-apply` with main-only deployments and required reviewers. The plan job uses the read-only plan role and displays the full plan in the workflow summary before approval. The approved job assumes the separate OIDC apply role via `AWS_TERRAFORM_APPLY_ROLE_ARN` and verifies and applies the same saved plan. A GitHub Actions artifact retains the binary plan for one day and may contain sensitive state; protect Actions access and do not use longer retention. Summary and logs can also contain values not marked sensitive. If the plan is stale, missing, or cannot be verified, start a new run and review its plan. The apply role can change application infrastructure and state, so review the commit, workflow, and plan before approving. Terraform apply remains manual; do not make it automatic.
+The workflow runs only when manually dispatched from `main` with the explicit `apply` confirmation. Before use, create the role by applying Terraform from a trusted workstation and configure GitHub Environment `terraform-apply` with main-only deployments and required reviewers. The plan job uses the read-only plan role and displays the full plan in the workflow summary before approval. The approved job assumes the separate OIDC apply role via `AWS_TERRAFORM_APPLY_ROLE_ARN` and verifies and applies the same saved plan. The flow succeeded on 2026-12-02 with no infrastructure changes. A GitHub Actions artifact retains the binary plan for one day and may contain sensitive state; protect Actions access and do not use longer retention. Summary and logs can also contain values not marked sensitive. If the plan is stale, missing, or cannot be verified, start a new run and review its plan. The apply role can change application infrastructure and state, so review the commit, workflow, and plan before approving. Terraform apply remains manual; do not make it automatic.
 
 ### Infrastructure status and deployment
 
@@ -206,7 +206,7 @@ The workflow runs only when manually dispatched from `main` with the explicit `a
 - The log group retains logs indefinitely. Terraform ignores changes to the ECS cluster's Service Connect default namespace to preserve its existing setting; manage that setting separately.
 - HTTPS is live and was verified for `redenbot.com` on 2026-12-02 using its ACM DNS-validated certificate and existing public Route 53 zone. The ALB redirects HTTP to HTTPS and forwards to container port 80. Health, NLP, and data endpoints returned HTTP 200, and HTTP redirected to HTTPS.
 - Verify ECS tasks and CloudWatch logs, target-group health, and the ALB endpoints. The ALB health check must use `/health`; `GET /` without `s` returns HTTP 400.
-- Teardown and recreation and the approval-gated apply workflow remain to be verified. Do not destroy the protected state bucket as part of application stack teardown.
+- Bootstrap-state backup and teardown/recreation testing remain outstanding. Do not destroy the protected state bucket as part of application stack teardown.
 
 ## Code Architecture
 
