@@ -1,0 +1,101 @@
+name: Apply Terraform
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Confirm that the protected run may create and apply a fresh Terraform plan
+        required: true
+        type: choice
+        options:
+          - do-not-apply
+          - apply
+        default: do-not-apply
+
+permissions:
+  contents: read
+
+jobs:
+  apply:
+    if: >-
+      ${{
+        github.ref == 'refs/heads/main' &&
+        inputs.confirmation == 'apply'
+      }}
+    runs-on: ubuntu-latest
+    environment:
+      name: terraform-apply
+    concurrency:
+      group: terraform-apply
+      cancel-in-progress: false
+    env:
+      TF_VAR_terraform_state_bucket_name: ${{ vars.AWS_TERRAFORM_STATE_BUCKET }}
+      TF_VAR_terraform_state_bucket_region: ${{ vars.AWS_TERRAFORM_STATE_REGION }}
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: terraform
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Validate apply configuration
+        env:
+          APPLY_ROLE_ARN: ${{ vars.AWS_TERRAFORM_APPLY_ROLE_ARN }}
+          STATE_BUCKET: ${{ vars.AWS_TERRAFORM_STATE_BUCKET }}
+          STATE_REGION: ${{ vars.AWS_TERRAFORM_STATE_REGION }}
+        run: |
+          test -n "$APPLY_ROLE_ARN" || { echo "::error::Set AWS_TERRAFORM_APPLY_ROLE_ARN."; exit 1; }
+          test -n "$STATE_BUCKET" || { echo "::error::Set AWS_TERRAFORM_STATE_BUCKET."; exit 1; }
+          test -n "$STATE_REGION" || { echo "::error::Set AWS_TERRAFORM_STATE_REGION."; exit 1; }
+
+      - name: Apply optional Terraform variable overrides
+        env:
+          OVERRIDE_name: ${{ vars.TF_VAR_name }}
+          OVERRIDE_region: ${{ vars.TF_VAR_region }}
+          OVERRIDE_vpc_cidr: ${{ vars.TF_VAR_vpc_cidr }}
+          OVERRIDE_public_subnet_cidrs: ${{ vars.TF_VAR_public_subnet_cidrs }}
+          OVERRIDE_container_image: ${{ vars.TF_VAR_container_image }}
+          OVERRIDE_task_cpu: ${{ vars.TF_VAR_task_cpu }}
+          OVERRIDE_task_memory: ${{ vars.TF_VAR_task_memory }}
+          OVERRIDE_desired_count: ${{ vars.TF_VAR_desired_count }}
+        run: |
+          for name in name region vpc_cidr public_subnet_cidrs container_image task_cpu task_memory desired_count; do
+            value="$(printenv "OVERRIDE_${name}" || true)"
+            if [ -n "$value" ]; then
+              printf 'TF_VAR_%s<<EOF_OVERRIDE\n%s\nEOF_OVERRIDE\n' "$name" "$value" >> "$GITHUB_ENV"
+              echo "Using repository variable override for ${name}."
+            fi
+          done
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.10"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_TERRAFORM_APPLY_ROLE_ARN }}
+          role-session-name: rbnlp-github-actions-terraform-apply
+          aws-region: ${{ vars.AWS_TERRAFORM_STATE_REGION }}
+
+      - name: Initialize Terraform backend
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${TF_VAR_terraform_state_bucket_name}" \
+            -backend-config="key=rbnlp/terraform.tfstate" \
+            -backend-config="region=${TF_VAR_terraform_state_bucket_region}"
+
+      - name: Create fresh Terraform plan
+        run: terraform plan -input=false -lock-timeout=5m -no-color -out=tfplan
+
+      - name: Show Terraform plan
+        run: terraform show -no-color tfplan
+
+      - name: Apply the exact plan generated in this approved run
+        run: terraform apply -input=false -lock-timeout=5m -auto-approve tfplan

@@ -191,6 +191,10 @@ If any required repository variables are missing, AWS-backed plans are skipped. 
 
 **Purpose**: Run formatting, validation, and bootstrap tests. A separate job creates an AWS-backed plan only for manual dispatches from `main` once plan role and backend variables are configured. CI does not apply Terraform.
 
+### terraform-apply.yml (Manual, Approval-Gated Infrastructure Apply)
+
+The workflow runs only when manually dispatched from `main` with the explicit `apply` confirmation. Before use, create the role by applying Terraform from a trusted workstation and configure GitHub Environment `terraform-apply` with main-only deployments and required reviewers. The workflow assumes the separate OIDC apply role via `AWS_TERRAFORM_APPLY_ROLE_ARN`. Approval occurs before a fresh plan is created; the workflow prints and applies that exact plan in the same job without uploading a plan artifact. The apply role can change application infrastructure and state, so review the commit and workflow before approving. Terraform apply remains manual; do not make it automatic.
+
 ### Infrastructure status and deployment
 
 - The Terraform infrastructure and separate S3 backend bootstrap are merged on `iac`. The state bucket and backend have been initialized. Existing ECS, ECR, and log-group resources were imported, and a reviewed plan deployed one task.
@@ -202,7 +206,7 @@ If any required repository variables are missing, AWS-backed plans are skipped. 
 - The log group retains logs indefinitely. Terraform ignores changes to the ECS cluster's Service Connect default namespace to preserve its existing setting; manage that setting separately.
 - HTTPS is live and was verified for `redenbot.com` on 2026-12-02 using its ACM DNS-validated certificate and existing public Route 53 zone. The ALB redirects HTTP to HTTPS and forwards to container port 80. Health, NLP, and data endpoints returned HTTP 200, and HTTP redirected to HTTPS.
 - Verify ECS tasks and CloudWatch logs, target-group health, and the ALB endpoints. The ALB health check must use `/health`; `GET /` without `s` returns HTTP 400.
-- Teardown and recreation and approval-gated apply automation remain to be verified or implemented. Do not destroy the protected state bucket as part of application stack teardown.
+- Teardown and recreation and the approval-gated apply workflow remain to be verified. Do not destroy the protected state bucket as part of application stack teardown.
 
 ## Code Architecture
 

@@ -139,11 +139,21 @@ If any of these variables are missing, the AWS-backed plan job is skipped while 
 
 The application variables `terraform_state_bucket_name` and `terraform_state_bucket_region` must match the actual backend. Their defaults match the bootstrap defaults (`rbnlp-tfstate-<account_id>` and `eu-west-2`), independently of the application name and region. If bootstrap used overrides, set both application variables to the bootstrap outputs for every local plan and apply, including the plan that creates the role. The workflow supplies them from the repository variables above; update the variables and role together if the backend changes.
 
+### Approval-gated infrastructure apply
+
+The `Apply Terraform` workflow is manual-dispatch only and runs only from `main`. First apply the Terraform changes from a trusted workstation to create the separate apply role, then configure the GitHub Actions environment named `terraform-apply`: restrict deployments to `main` and require approval from designated reviewers. Add the repository variable `AWS_TERRAFORM_APPLY_ROLE_ARN` using `terraform -chdir=terraform output -raw github_actions_apply_role_arn`; the environment approval is required before the workflow can assume this role. The role trusts only the `terraform-apply` environment OIDC subject, can update the application infrastructure and its execution/deploy/plan roles, and can write the application state and lock objects. It cannot modify its own trust or policy and cannot write the separately protected bootstrap state bucket.
+
+DNS changes are limited to the apex A record and underscore-prefixed CNAME records under `redenbot.com` for ACM validation. The latter wildcard also permits other matching CNAMEs because ACM generates the validation name.
+
+If the live stack was created with non-default Terraform inputs, set matching optional repository variables `TF_VAR_name`, `TF_VAR_region`, `TF_VAR_vpc_cidr`, `TF_VAR_public_subnet_cidrs` (HCL list syntax), `TF_VAR_container_image`, `TF_VAR_task_cpu`, `TF_VAR_task_memory` and `TF_VAR_desired_count`; the workflow passes any that are set to Terraform and otherwise uses the defaults.
+
+To run, manually dispatch `Apply Terraform` from `main` and choose `apply`. The workflow waits for environment approval, then creates a fresh plan, prints it in the Actions log, and applies that exact plan in the same job. Approval is before planning, not a second review of the generated plan; inspect the commit and workflow before approving, then inspect the plan output and resulting changes. The workflow does not save or upload plan artifacts. Choosing `do-not-apply` performs no infrastructure operation. Infrastructure changes can affect the live API.
+
 The application deployment workflow uses GitHub Actions OIDC. It runs only from `main`, pushes both a commit-specific tag and `latest`, updates ECS, and waits for the service to stabilize. Before pushing, it verifies that the ECS task definition uses `latest`. The Terraform-managed AWS role is restricted to this repository's `main` branch and only the ECR push and ECS task-definition read and service actions needed by the workflow. The role and workflow are applied, `AWS_DEPLOY_ROLE_ARN` is configured, and the first automated deployment succeeded. Terraform infrastructure applies remain manual.
 
 The ECS task definition uses the `latest` image tag. The application deployment role is managed by Terraform, and the `AWS_DEPLOY_ROLE_ARN` repository variable is required by the main-branch application workflow; it is currently configured.
 
-The bootstrap and deployment instructions below describe a fresh setup; do not repeat bootstrap or blindly reapply an old plan for an existing environment. Terraform plan checks do not apply changes: review and apply infrastructure plans manually. Approval-gated infrastructure apply automation remains future work.
+The bootstrap and deployment instructions below describe a fresh setup; do not repeat bootstrap or blindly reapply an old plan for an existing environment. Terraform plan checks do not apply changes. Infrastructure applies require manual action, either from a trusted workstation or through the approval-gated workflow above once configured.
 
 ### Bootstrap the Terraform backend
 

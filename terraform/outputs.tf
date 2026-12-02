@@ -33,6 +33,11 @@ output "github_actions_plan_role_arn" {
   value       = aws_iam_role.github_actions_plan.arn
 }
 
+output "github_actions_apply_role_arn" {
+  description = "The IAM apply role, trusted only by the protected terraform-apply GitHub Environment."
+  value       = aws_iam_role.github_actions_apply.arn
+}
+
 output "terraform_state_backend_bucket_name" {
   description = "Terraform backend bucket name expected by the plan role and workflow."
   value       = local.terraform_state_bucket_name
