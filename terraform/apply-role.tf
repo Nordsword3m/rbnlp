@@ -183,6 +183,7 @@ data "aws_iam_policy_document" "github_actions_apply" {
   statement {
     sid = "ManageApplicationEcrRepository"
     actions = [
+      "ecr:CreateRepository",
       "ecr:DeleteRepository",
       "ecr:TagResource",
       "ecr:UntagResource",
@@ -191,17 +192,6 @@ data "aws_iam_policy_document" "github_actions_apply" {
   }
 
   statement {
-    sid       = "CreateApplicationEcrRepository"
-    actions   = ["ecr:CreateRepository"]
-    resources = ["*"]
-
-    condition {
-      test     = "StringEquals"
-      variable = "aws:RequestedRegion"
-      values   = [var.region]
-    }
-  }
-
   statement {
     sid = "ManageApplicationEcs"
     actions = [
@@ -228,6 +218,8 @@ data "aws_iam_policy_document" "github_actions_apply" {
     actions = [
       "elasticloadbalancing:AddTags",
       "elasticloadbalancing:CreateListener",
+      "elasticloadbalancing:CreateLoadBalancer",
+      "elasticloadbalancing:CreateTargetGroup",
       "elasticloadbalancing:DeleteListener",
       "elasticloadbalancing:DeleteLoadBalancer",
       "elasticloadbalancing:DeleteTargetGroup",
@@ -244,21 +236,6 @@ data "aws_iam_policy_document" "github_actions_apply" {
       "arn:aws:elasticloadbalancing:${var.region}:${data.aws_caller_identity.current.account_id}:listener/app/${var.name}/*/*",
       "arn:aws:elasticloadbalancing:${var.region}:${data.aws_caller_identity.current.account_id}:targetgroup/${var.name}-tg/*",
     ]
-  }
-
-  statement {
-    sid = "CreateApplicationLoadBalancerResources"
-    actions = [
-      "elasticloadbalancing:CreateLoadBalancer",
-      "elasticloadbalancing:CreateTargetGroup",
-    ]
-    resources = ["*"]
-
-    condition {
-      test     = "StringEquals"
-      variable = "aws:RequestedRegion"
-      values   = [var.region]
-    }
   }
 
   statement {
@@ -336,14 +313,8 @@ data "aws_iam_policy_document" "github_actions_apply" {
 
   statement {
     sid       = "ManageGitHubOidcProvider"
-    actions   = ["iam:AddClientIDToOpenIDConnectProvider", "iam:DeleteOpenIDConnectProvider", "iam:RemoveClientIDFromOpenIDConnectProvider", "iam:TagOpenIDConnectProvider", "iam:UntagOpenIDConnectProvider", "iam:UpdateOpenIDConnectProviderThumbprint"]
+    actions   = ["iam:AddClientIDToOpenIDConnectProvider", "iam:CreateOpenIDConnectProvider", "iam:DeleteOpenIDConnectProvider", "iam:RemoveClientIDFromOpenIDConnectProvider", "iam:TagOpenIDConnectProvider", "iam:UntagOpenIDConnectProvider", "iam:UpdateOpenIDConnectProviderThumbprint"]
     resources = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/token.actions.githubusercontent.com"]
-  }
-
-  statement {
-    sid       = "CreateGitHubOidcProvider"
-    actions   = ["iam:CreateOpenIDConnectProvider"]
-    resources = ["*"]
   }
 
   statement {
