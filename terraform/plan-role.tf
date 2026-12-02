@@ -25,7 +25,7 @@ data "aws_iam_policy_document" "github_actions_plan_assume_role" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:Nordsword3m/rbnlp:ref:refs/heads/main", "repo:Nordsword3m/rbnlp:pull_request"]
+      values   = ["repo:Nordsword3m/rbnlp:ref:refs/heads/main"]
     }
   }
 }

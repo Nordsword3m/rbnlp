@@ -32,7 +32,7 @@ run "default_backend_is_independent_of_application" {
   }
 
   assert {
-    condition     = toset(one([for c in one(data.aws_iam_policy_document.github_actions_plan_assume_role.statement).condition : c.values if c.variable == "token.actions.githubusercontent.com:sub"])) == toset(["repo:Nordsword3m/rbnlp:ref:refs/heads/main", "repo:Nordsword3m/rbnlp:pull_request"]) && toset(one([for c in one(data.aws_iam_policy_document.github_actions_plan_assume_role.statement).condition : c.values if c.variable == "token.actions.githubusercontent.com:aud"])) == toset(["sts.amazonaws.com"]) && length(one(data.aws_iam_policy_document.github_actions_plan_assume_role.statement).condition) == 2
+    condition     = toset(one([for c in one(data.aws_iam_policy_document.github_actions_plan_assume_role.statement).condition : c.values if c.variable == "token.actions.githubusercontent.com:sub"])) == toset(["repo:Nordsword3m/rbnlp:ref:refs/heads/main"]) && toset(one([for c in one(data.aws_iam_policy_document.github_actions_plan_assume_role.statement).condition : c.values if c.variable == "token.actions.githubusercontent.com:aud"])) == toset(["sts.amazonaws.com"]) && length(one(data.aws_iam_policy_document.github_actions_plan_assume_role.statement).condition) == 2
     error_message = "The plan role must trust only the main branch subject and audience."
   }
 }
@@ -53,5 +53,10 @@ run "custom_backend" {
   assert {
     condition     = contains(one([for s in data.aws_iam_policy_document.github_actions_plan.statement : s.resources if s.sid == "ReadTerraformState"]), "arn:aws:s3:::custom-state-bucket/rbnlp/terraform.tfstate") && contains(one([for s in data.aws_iam_policy_document.github_actions_plan.statement : s.resources if s.sid == "ManageTerraformStateLock"]), "arn:aws:s3:::custom-state-bucket/rbnlp/terraform.tfstate.tflock")
     error_message = "Plan role state and lock permissions must use the configured bucket."
+  }
+
+  assert {
+    condition     = toset(one([for s in data.aws_iam_policy_document.github_actions_plan.statement : s.actions if s.sid == "ReadTerraformState"])) == toset(["s3:GetObject"])
+    error_message = "The plan role may only read the Terraform state object."
   }
 }
