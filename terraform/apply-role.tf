@@ -277,12 +277,24 @@ data "aws_iam_policy_document" "github_actions_apply" {
 
   statement {
     sid     = "ManageRbnlpRoles"
-    actions = ["iam:AttachRolePolicy", "iam:CreateRole", "iam:DeleteRole", "iam:DeleteRolePolicy", "iam:DetachRolePolicy", "iam:PutRolePolicy", "iam:TagRole", "iam:UntagRole", "iam:UpdateAssumeRolePolicy"]
+    actions = ["iam:CreateRole", "iam:DeleteRole", "iam:DeleteRolePolicy", "iam:PutRolePolicy", "iam:TagRole", "iam:UntagRole", "iam:UpdateAssumeRolePolicy"]
     resources = [
       "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.name}-ecs-task-execution",
       "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.name}-github-actions-deploy",
       "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.name}-github-actions-plan",
     ]
+  }
+
+  statement {
+    sid       = "ManageEcsExecutionManagedPolicy"
+    actions   = ["iam:AttachRolePolicy", "iam:DetachRolePolicy"]
+    resources = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.name}-ecs-task-execution"]
+
+    condition {
+      test     = "ArnEquals"
+      variable = "iam:PolicyARN"
+      values   = ["arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"]
+    }
   }
 
   statement {
@@ -318,6 +330,36 @@ data "aws_iam_policy_document" "github_actions_apply" {
     sid       = "ManageApplicationDnsRecords"
     actions   = ["route53:ChangeResourceRecordSets"]
     resources = ["arn:aws:route53:::hostedzone/${data.aws_route53_zone.domain.zone_id}"]
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
+      values   = ["redenbot.com"]
+    }
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "route53:ChangeResourceRecordSetsRecordTypes"
+      values   = ["A"]
+    }
+  }
+
+  statement {
+    sid       = "ManageCertificateValidationDnsRecords"
+    actions   = ["route53:ChangeResourceRecordSets"]
+    resources = ["arn:aws:route53:::hostedzone/${data.aws_route53_zone.domain.zone_id}"]
+
+    condition {
+      test     = "ForAllValues:StringLike"
+      variable = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
+      values   = ["_*.redenbot.com"]
+    }
+
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "route53:ChangeResourceRecordSetsRecordTypes"
+      values   = ["CNAME"]
+    }
   }
 }
 

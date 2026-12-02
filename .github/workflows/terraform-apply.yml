@@ -39,6 +39,10 @@ jobs:
         working-directory: terraform
 
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
       - name: Validate apply configuration
         env:
           APPLY_ROLE_ARN: ${{ vars.AWS_TERRAFORM_APPLY_ROLE_ARN }}
@@ -48,10 +52,6 @@ jobs:
           test -n "$APPLY_ROLE_ARN" || { echo "::error::Set AWS_TERRAFORM_APPLY_ROLE_ARN."; exit 1; }
           test -n "$STATE_BUCKET" || { echo "::error::Set AWS_TERRAFORM_STATE_BUCKET."; exit 1; }
           test -n "$STATE_REGION" || { echo "::error::Set AWS_TERRAFORM_STATE_REGION."; exit 1; }
-
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
 
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v3

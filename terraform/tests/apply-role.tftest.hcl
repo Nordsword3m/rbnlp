@@ -43,8 +43,23 @@ run "apply_role_is_environment_gated_and_scoped" {
   }
 
   assert {
-    condition     = toset(one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.resources if s.sid == "ManageApplicationDnsRecords"])) == toset(["arn:aws:route53:::hostedzone/Z0123456789"])
-    error_message = "The apply role may change records only in the configured hosted zone."
+    condition     = toset([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.sid if contains(s.actions, "iam:AttachRolePolicy") || contains(s.actions, "iam:DetachRolePolicy")]) == toset(["ManageEcsExecutionManagedPolicy"]) && toset(one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.actions if s.sid == "ManageEcsExecutionManagedPolicy"])) == toset(["iam:AttachRolePolicy", "iam:DetachRolePolicy"]) && toset(one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.resources if s.sid == "ManageEcsExecutionManagedPolicy"])) == toset(["arn:aws:iam::123456789012:role/rbnlp-ecs-task-execution"]) && one([for c in one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.condition if s.sid == "ManageEcsExecutionManagedPolicy"]) : c.test if c.variable == "iam:PolicyARN"]) == "ArnEquals" && toset(one([for c in one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.condition if s.sid == "ManageEcsExecutionManagedPolicy"]) : c.values if c.variable == "iam:PolicyARN"])) == toset(["arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"])
+    error_message = "Managed policy attachment and detachment must be limited to the ECS execution policy and execution role."
+  }
+
+  assert {
+    condition     = toset([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.sid if contains(s.actions, "route53:ChangeResourceRecordSets")]) == toset(["ManageApplicationDnsRecords", "ManageCertificateValidationDnsRecords"]) && alltrue([for s in data.aws_iam_policy_document.github_actions_apply.statement : toset(s.resources) == toset(["arn:aws:route53:::hostedzone/Z0123456789"]) if contains(s.actions, "route53:ChangeResourceRecordSets")])
+    error_message = "The apply role may change records only through the scoped statements in the configured hosted zone."
+  }
+
+  assert {
+    condition     = one([for c in one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.condition if s.sid == "ManageApplicationDnsRecords"]) : c.test if c.variable == "route53:ChangeResourceRecordSetsNormalizedRecordNames"]) == "ForAllValues:StringEquals" && toset(one([for c in one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.condition if s.sid == "ManageApplicationDnsRecords"]) : c.values if c.variable == "route53:ChangeResourceRecordSetsNormalizedRecordNames"])) == toset(["redenbot.com"]) && one([for c in one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.condition if s.sid == "ManageApplicationDnsRecords"]) : c.test if c.variable == "route53:ChangeResourceRecordSetsRecordTypes"]) == "ForAllValues:StringEquals" && toset(one([for c in one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.condition if s.sid == "ManageApplicationDnsRecords"]) : c.values if c.variable == "route53:ChangeResourceRecordSetsRecordTypes"])) == toset(["A"])
+    error_message = "Application DNS changes must be limited to the apex A record."
+  }
+
+  assert {
+    condition     = one([for c in one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.condition if s.sid == "ManageCertificateValidationDnsRecords"]) : c.test if c.variable == "route53:ChangeResourceRecordSetsNormalizedRecordNames"]) == "ForAllValues:StringLike" && toset(one([for c in one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.condition if s.sid == "ManageCertificateValidationDnsRecords"]) : c.values if c.variable == "route53:ChangeResourceRecordSetsNormalizedRecordNames"])) == toset(["_*.redenbot.com"]) && one([for c in one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.condition if s.sid == "ManageCertificateValidationDnsRecords"]) : c.test if c.variable == "route53:ChangeResourceRecordSetsRecordTypes"]) == "ForAllValues:StringEquals" && toset(one([for c in one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.condition if s.sid == "ManageCertificateValidationDnsRecords"]) : c.values if c.variable == "route53:ChangeResourceRecordSetsRecordTypes"])) == toset(["CNAME"])
+    error_message = "Certificate validation DNS changes must be limited to underscore-prefixed CNAME records."
   }
 
   assert {

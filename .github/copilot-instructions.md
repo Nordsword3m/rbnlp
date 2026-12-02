@@ -206,7 +206,7 @@ The workflow runs only when manually dispatched from `main` with the explicit `a
 - The log group retains logs indefinitely. Terraform ignores changes to the ECS cluster's Service Connect default namespace to preserve its existing setting; manage that setting separately.
 - HTTPS is live and was verified for `redenbot.com` on 2026-12-02 using its ACM DNS-validated certificate and existing public Route 53 zone. The ALB redirects HTTP to HTTPS and forwards to container port 80. Health, NLP, and data endpoints returned HTTP 200, and HTTP redirected to HTTPS.
 - Verify ECS tasks and CloudWatch logs, target-group health, and the ALB endpoints. The ALB health check must use `/health`; `GET /` without `s` returns HTTP 400.
-- Teardown and recreation and approval-gated apply automation remain to be verified or implemented. Do not destroy the protected state bucket as part of application stack teardown.
+- Teardown and recreation and the approval-gated apply workflow remain to be verified. Do not destroy the protected state bucket as part of application stack teardown.
 
 ## Code Architecture
 
