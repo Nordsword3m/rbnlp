@@ -165,6 +165,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.plan.outputs.artifact_id }}
           path: terraform
+          merge-multiple: true
 
       - name: Verify reviewed plan
         env:
