@@ -4,9 +4,17 @@ on:
   push:
     paths:
       - 'terraform/**'
+      - '.github/workflows/terraform-apply.yml'
+      - '.github/workflows/terraform-validate.yml'
+      - '.github/scripts/terraform-plan-summary.py'
+      - '.github/scripts/test_terraform_plan_summary.py'
   pull_request:
     paths:
       - 'terraform/**'
+      - '.github/workflows/terraform-apply.yml'
+      - '.github/workflows/terraform-validate.yml'
+      - '.github/scripts/terraform-plan-summary.py'
+      - '.github/scripts/test_terraform_plan_summary.py'
   workflow_dispatch:
 
 permissions:
@@ -38,6 +46,9 @@ jobs:
 
       - name: Terraform Test
         run: terraform test
+
+      - name: Terraform Plan Summary Tests
+        run: python3 -m unittest discover -s ../.github/scripts -p 'test_*.py'
 
       - name: Bootstrap Terraform Init
         run: terraform -chdir=bootstrap init -backend=false
