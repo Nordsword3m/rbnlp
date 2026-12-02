@@ -2,7 +2,7 @@
 
 ## Repository Overview
 
-**rbnlp** is a German Natural Language Processing (NLP) API service built with FastAPI and spaCy. It provides tokenization and part-of-speech tagging for German text using the `de_core_news_md` spaCy model. The service is containerized with Docker; a fresh AWS ECS deployment is planned through Terraform.
+**rbnlp** is a German Natural Language Processing (NLP) API service built with FastAPI and spaCy. It provides tokenization and part-of-speech tagging for German text using the `de_core_news_md` spaCy model. The service is containerized with Docker and deployed to AWS ECS through Terraform.
 
 **Repository Size**: ~250MB (includes 180MB+ of static JSON data files)
 **Primary Language**: Python 3.12
@@ -31,6 +31,7 @@ rbnlp/
 ├── Dockerfile                     # Container definition (runs on port 80)
 ├── terraform/                     # Terraform IaC for ECS/ALB infrastructure
 │   └── bootstrap/                 # Separate S3 state bucket configuration and tests
+├── docs/                           # Operational guides
 ├── requirements.txt               # Python dependencies (75 packages)
 ├── testContainer.js               # Node.js integration tests for deployed container
 └── .gitignore                     # Excludes env/, __pycache__/
@@ -197,16 +198,16 @@ The workflow runs only when manually dispatched from `main` with the explicit `a
 
 ### Infrastructure status and deployment
 
-- The Terraform infrastructure and separate S3 backend bootstrap are merged on `iac`. The state bucket and backend have been initialized. Existing ECS, ECR, and log-group resources were imported, and a reviewed plan deployed one task.
-- Follow the README and issue #19 for bootstrap, review, deployment, verification, and teardown plans. Review and approve each saved plan before applying; do not enable automatic apply until the deployment is stable.
+- The Terraform infrastructure and separate S3 backend bootstrap are merged on `main`. The state bucket and backend have been initialized. The application stack was imported, then destroyed and recreated successfully on 2026-12-02; the state bucket and Route 53 hosted zone were retained.
+- Follow `docs/terraform-bootstrap-and-teardown.md`, the README, and issue #19 for bootstrap, review, deployment, verification, teardown, and recreation. Review and approve each saved plan before applying; infrastructure applies remain manual.
 - Use Terraform 1.10 or later. The application stack uses an encrypted, versioned S3 backend with S3-native lockfiles, not DynamoDB. Bootstrap state is local: protect it, retain a secure backup, and avoid concurrent bootstrap operations.
-- For a fresh environment, bootstrap the state bucket first, initialize the application backend, and apply a reviewed plan with `desired_count=0`. The current service has one healthy task; `/health`, the NLP endpoint, and `/data/v1.2.1/71.json` have returned HTTP 200 through the ALB.
+- For a fresh environment, bootstrap the state bucket first, initialize the application backend, and apply a reviewed plan with `desired_count=0`; push an image before starting a task. The current service has one healthy task; `/health`, the NLP endpoint, and `/data/v1.2.1/71.json` have returned HTTP 200 through the ALB.
 - The deployment workflow publishes both commit-specific and `latest` ECR tags. The verified running image was retagged as `latest`, the Terraform task definition references `latest`, and the first automated deployment succeeded.
 - GitHub Actions deployment is restricted to `main` and uses a Terraform-managed OIDC role. The first automated deployment has succeeded. Terraform apply remains manual; do not add automatic infrastructure applies.
 - The log group retains logs indefinitely. Terraform ignores changes to the ECS cluster's Service Connect default namespace to preserve its existing setting; manage that setting separately.
 - HTTPS is live and was verified for `redenbot.com` on 2026-12-02 using its ACM DNS-validated certificate and existing public Route 53 zone. The ALB redirects HTTP to HTTPS and forwards to container port 80. Health, NLP, and data endpoints returned HTTP 200, and HTTP redirected to HTTPS.
 - Verify ECS tasks and CloudWatch logs, target-group health, and the ALB endpoints. The ALB health check must use `/health`; `GET /` without `s` returns HTTP 400.
-- Bootstrap-state backup and teardown/recreation testing remain outstanding. Do not destroy the protected state bucket as part of application stack teardown.
+- Teardown/recreation testing is complete. ECR images and the CloudWatch log group were intentionally deleted during the test; the log group was recreated and currently retains logs indefinitely. Bootstrap-state backup remains outstanding. Never destroy the protected state bucket as part of application-stack teardown.
 
 ## Code Architecture
 
