@@ -64,4 +64,9 @@ run "custom_backend" {
     condition     = contains(one([for s in data.aws_iam_policy_document.github_actions_plan.statement : s.actions if s.sid == "ReadInfrastructureForPlan"]), "route53:ListHostedZones")
     error_message = "The plan role must be able to list hosted zones for the Route 53 zone data source."
   }
+
+  assert {
+    condition     = contains(one([for s in data.aws_iam_policy_document.github_actions_plan.statement : s.actions if s.sid == "ReadInfrastructureForPlan"]), "route53:ListTagsForResource")
+    error_message = "The plan role must be able to read hosted zone tags for the Route 53 zone data source."
+  }
 }
