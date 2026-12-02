@@ -191,6 +191,10 @@ If any required repository variables are missing, AWS-backed plans are skipped. 
 
 **Purpose**: Run formatting, validation, and bootstrap tests. A separate job creates an AWS-backed plan only for manual dispatches from `main` once plan role and backend variables are configured. CI does not apply Terraform.
 
+### terraform-apply.yml (Manual, Approval-Gated Infrastructure Apply)
+
+The workflow runs only when manually dispatched from `main` with the explicit `apply` confirmation. Before use, create the role by applying Terraform from a trusted workstation and configure GitHub Environment `terraform-apply` with main-only deployments and required reviewers. The workflow assumes the separate OIDC apply role via `AWS_TERRAFORM_APPLY_ROLE_ARN`. Approval occurs before a fresh plan is created; the workflow prints and applies that exact plan in the same job without uploading a plan artifact. The apply role can change application infrastructure and state, so review the commit and workflow before approving. Terraform apply remains manual; do not make it automatic.
+
 ### Infrastructure status and deployment
 
 - The Terraform infrastructure and separate S3 backend bootstrap are merged on `iac`. The state bucket and backend have been initialized. Existing ECS, ECR, and log-group resources were imported, and a reviewed plan deployed one task.
