@@ -54,4 +54,9 @@ run "custom_backend" {
     condition     = contains(one([for s in data.aws_iam_policy_document.github_actions_plan.statement : s.resources if s.sid == "ReadTerraformState"]), "arn:aws:s3:::custom-state-bucket/rbnlp/terraform.tfstate") && contains(one([for s in data.aws_iam_policy_document.github_actions_plan.statement : s.resources if s.sid == "ManageTerraformStateLock"]), "arn:aws:s3:::custom-state-bucket/rbnlp/terraform.tfstate.tflock")
     error_message = "Plan role state and lock permissions must use the configured bucket."
   }
+
+  assert {
+    condition     = toset(one([for s in data.aws_iam_policy_document.github_actions_plan.statement : s.actions if s.sid == "ReadTerraformState"])) == toset(["s3:GetObject"])
+    error_message = "The plan role may only read the Terraform state object."
+  }
 }

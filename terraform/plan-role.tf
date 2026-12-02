@@ -44,7 +44,7 @@ data "aws_iam_policy_document" "github_actions_plan" {
 
   statement {
     sid       = "ReadTerraformState"
-    actions   = ["s3:GetObject", "s3:PutObject"]
+    actions   = ["s3:GetObject"]
     resources = [local.terraform_state_object_arn]
   }
 

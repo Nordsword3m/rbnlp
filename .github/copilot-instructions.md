@@ -171,7 +171,7 @@ The container listens internally on **port 80** (required for AWS ECS). The `-p 
 
 ### Terraform plan role
 
-The `AWS_TERRAFORM_PLAN_ROLE_ARN` repository variable enables AWS-backed manual plans from `main` only, not PR code. The role trusts any workflow on this repository's `main` branch, so protect that branch and review workflow changes. The role can read Terraform state and infrastructure, and can write state and lock objects required for refresh and lock handling; it cannot apply changes. All PRs receive offline validation only; review PR plans on a trusted workstation. Plan output is available in Actions logs; do not upload plan files because they can contain state data. Apply the Terraform role changes manually after review, then set these repository variables:
+The `AWS_TERRAFORM_PLAN_ROLE_ARN` repository variable enables AWS-backed manual plans from `main` only, not PR code. The role trusts any workflow on this repository's `main` branch, so protect that branch and review workflow changes. The role can read Terraform state and infrastructure, but the state object is read-only. It can create, update, and delete the adjacent `.tflock` object as needed for locking and lock cleanup; it cannot apply changes. All PRs receive offline validation only; review PR plans on a trusted workstation. Plan output is available in Actions logs; do not upload plan files because they can contain state data. Apply the Terraform role changes manually after review, then set these repository variables:
 
 - `AWS_TERRAFORM_PLAN_ROLE_ARN` from `terraform -chdir=terraform output -raw github_actions_plan_role_arn`
 - `AWS_TERRAFORM_STATE_BUCKET` from `terraform -chdir=terraform output -raw terraform_state_backend_bucket_name`
