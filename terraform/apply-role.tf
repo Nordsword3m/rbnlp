@@ -192,7 +192,6 @@ data "aws_iam_policy_document" "github_actions_apply" {
   }
 
   statement {
-  statement {
     sid = "ManageApplicationEcs"
     actions = [
       "ecs:CreateCluster",
