@@ -25,7 +25,7 @@ data "aws_iam_policy_document" "github_actions_plan_assume_role" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:Nordsword3m/rbnlp:ref:refs/heads/main"]
+      values   = ["repo:Nordsword3m/rbnlp:ref:refs/heads/main", "repo:Nordsword3m/rbnlp:pull_request"]
     }
   }
 }
@@ -44,7 +44,7 @@ data "aws_iam_policy_document" "github_actions_plan" {
 
   statement {
     sid       = "ReadTerraformState"
-    actions   = ["s3:GetObject", "s3:PutObject"]
+    actions   = ["s3:GetObject"]
     resources = [local.terraform_state_object_arn]
   }
 

@@ -32,7 +32,7 @@ run "default_backend_is_independent_of_application" {
   }
 
   assert {
-    condition     = toset(one([for c in one(data.aws_iam_policy_document.github_actions_plan_assume_role.statement).condition : c.values if c.variable == "token.actions.githubusercontent.com:sub"])) == toset(["repo:Nordsword3m/rbnlp:ref:refs/heads/main"]) && toset(one([for c in one(data.aws_iam_policy_document.github_actions_plan_assume_role.statement).condition : c.values if c.variable == "token.actions.githubusercontent.com:aud"])) == toset(["sts.amazonaws.com"]) && length(one(data.aws_iam_policy_document.github_actions_plan_assume_role.statement).condition) == 2
+    condition     = toset(one([for c in one(data.aws_iam_policy_document.github_actions_plan_assume_role.statement).condition : c.values if c.variable == "token.actions.githubusercontent.com:sub"])) == toset(["repo:Nordsword3m/rbnlp:ref:refs/heads/main", "repo:Nordsword3m/rbnlp:pull_request"]) && toset(one([for c in one(data.aws_iam_policy_document.github_actions_plan_assume_role.statement).condition : c.values if c.variable == "token.actions.githubusercontent.com:aud"])) == toset(["sts.amazonaws.com"]) && length(one(data.aws_iam_policy_document.github_actions_plan_assume_role.statement).condition) == 2
     error_message = "The plan role must trust only the main branch subject and audience."
   }
 }
