@@ -69,6 +69,7 @@ data "aws_iam_policy_document" "github_actions_plan" {
       "ec2:DescribeVpcs",
       "ec2:DescribeNetworkAcls",
       "ecr:DescribeRepositories",
+      "ecr:GetLifecyclePolicy",
       "ecr:ListTagsForResource",
       "ecs:DescribeClusters",
       "ecs:DescribeServices",

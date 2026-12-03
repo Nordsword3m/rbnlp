@@ -65,8 +65,10 @@ jobs:
           OVERRIDE_task_cpu: ${{ vars.TF_VAR_task_cpu }}
           OVERRIDE_task_memory: ${{ vars.TF_VAR_task_memory }}
           OVERRIDE_desired_count: ${{ vars.TF_VAR_desired_count }}
+          OVERRIDE_log_retention_in_days: ${{ vars.TF_VAR_log_retention_in_days }}
+          OVERRIDE_ecr_image_retention_count: ${{ vars.TF_VAR_ecr_image_retention_count }}
         run: |
-          for name in name region vpc_cidr public_subnet_cidrs container_image task_cpu task_memory desired_count; do
+          for name in name region vpc_cidr public_subnet_cidrs container_image task_cpu task_memory desired_count log_retention_in_days ecr_image_retention_count; do
             value="$(printenv "OVERRIDE_${name}" || true)"
             if [ -n "$value" ]; then
               delimiter="$(cat /proc/sys/kernel/random/uuid)"
