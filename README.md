@@ -149,6 +149,18 @@ If the live stack was created with non-default Terraform inputs, set matching op
 
 To run, manually dispatch `Apply Terraform` from `main` and choose `apply`. The plan job uses the read-only plan role and displays the full plan in the workflow run's **Summary**. Review the commit and plan, then approve the `terraform-apply` environment to apply that exact saved plan. The binary plan is stored as a GitHub Actions artifact for one day; it can contain sensitive state and is accessible to users with repository Actions access. The summary and logs may also reveal values not marked sensitive, so protect access to them. If the artifact expires, verification fails, or Terraform reports the plan is stale, dispatch a new run and review its new plan; no replacement plan is silently applied. Plans over the Actions summary size limit fail before approval. Choosing `do-not-apply` performs no infrastructure operation. Infrastructure changes can affect the live API.
 
+The workflow rejects plans that change its own apply role or inline policy: those changes require a trusted workstation with separate permissions. For example, the 2026-12-03 apply failed because the live apply role lacked the newly configured ECR lifecycle permissions and could not update its own policy. The plan role and log retention changes succeeded, so the apply was partial. Do not retry its saved plan. From a trusted workstation, initialize the same backend with the same Terraform variable values as the workflow and use an authorized AWS identity. Create and review a targeted plan to update the apply role and policy (including any dependencies), then apply that exact plan:
+
+```bash
+terraform -chdir=terraform plan -input=false -lock-timeout=5m \
+  -target=aws_iam_role.github_actions_apply \
+  -target=aws_iam_role_policy.github_actions_apply -out=tfplan
+terraform -chdir=terraform show -no-color tfplan
+terraform -chdir=terraform apply -input=false -lock-timeout=5m tfplan
+```
+
+Protect and remove the local plan file afterward; it may contain sensitive state. Targeting is only for this bootstrap/recovery step and may include dependencies. Then dispatch a new workflow run and review the full fresh plan, including the ECR lifecycle policy, before approving it.
+
 On 2026-12-02, the plan-review and approval flow completed successfully: the downloaded plan passed checksum verification and the approved apply reported no infrastructure changes. The application stack was subsequently destroyed and recreated successfully from reviewed Terraform plans; bootstrap-state backup remains outstanding.
 
 The application deployment workflow uses GitHub Actions OIDC. It runs only from `main`, pushes both a commit-specific tag and `latest`, updates ECS, and waits for the service to stabilize. Before pushing, it verifies that the ECS task definition uses `latest`. The Terraform-managed AWS role is restricted to this repository's `main` branch and only the ECR push and ECS task-definition read and service actions needed by the workflow. The role and workflow are applied, `AWS_DEPLOY_ROLE_ARN` is configured, and the first automated deployment succeeded. Terraform infrastructure applies remain manual.

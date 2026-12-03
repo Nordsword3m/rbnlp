@@ -102,6 +102,7 @@ jobs:
           terraform plan -input=false -lock-timeout=5m -no-color -out=tfplan
           terraform show -no-color tfplan > "$RUNNER_TEMP/terraform-plan.txt"
           python3 ../.github/scripts/terraform-plan-summary.py "$RUNNER_TEMP/terraform-plan.txt" "$GITHUB_STEP_SUMMARY"
+          terraform show -json tfplan | python3 ../.github/scripts/check-apply-role-plan.py
           printf 'plan_sha256=%s\n' "$(sha256sum tfplan | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
       - name: Upload saved plan for approved apply
