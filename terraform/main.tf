@@ -93,6 +93,41 @@ resource "aws_ecr_repository" "main" {
   name = var.name
 }
 
+resource "aws_ecr_lifecycle_policy" "main" {
+  repository = aws_ecr_repository.main.name
+
+  policy = jsonencode({
+    rules = [
+      {
+        rulePriority = 1
+        description  = "Expire untagged intermediate images after one day"
+        selection = {
+          tagStatus   = "untagged"
+          countType   = "sinceImagePushed"
+          countUnit   = "days"
+          countNumber = 1
+        }
+        action = {
+          type = "expire"
+        }
+      },
+      {
+        rulePriority = 2
+        description  = "Keep the latest image and recent rollback images"
+        selection = {
+          tagStatus      = "tagged"
+          tagPatternList = ["*"]
+          countType      = "imageCountMoreThan"
+          countNumber    = var.ecr_image_retention_count
+        }
+        action = {
+          type = "expire"
+        }
+      }
+    ]
+  })
+}
+
 data "aws_iam_policy_document" "execution_assume_role" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -115,5 +150,5 @@ resource "aws_iam_role_policy_attachment" "execution" {
 
 resource "aws_cloudwatch_log_group" "main" {
   name              = "/ecs/${var.name}"
-  retention_in_days = 0
+  retention_in_days = var.log_retention_in_days
 }

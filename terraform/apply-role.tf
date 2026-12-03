@@ -185,6 +185,9 @@ data "aws_iam_policy_document" "github_actions_apply" {
     actions = [
       "ecr:CreateRepository",
       "ecr:DeleteRepository",
+      "ecr:GetLifecyclePolicy",
+      "ecr:PutLifecyclePolicy",
+      "ecr:DeleteLifecyclePolicy",
       "ecr:TagResource",
       "ecr:UntagResource",
     ]
