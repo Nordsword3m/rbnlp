@@ -35,4 +35,14 @@ run "finite_log_and_ecr_retention" {
     condition     = contains([for rule in jsondecode(aws_ecr_lifecycle_policy.main.policy).rules : rule.selection.countNumber], 10)
     error_message = "The ECR policy must retain the configured number of rollback images."
   }
+
+  assert {
+    condition     = length([for rule in jsondecode(aws_ecr_lifecycle_policy.main.policy).rules : rule if try(rule.selection.tagPatternList, []) == ["latest"] && rule.selection.countNumber == 1]) == 1
+    error_message = "The ECR policy must protect the latest image with a dedicated retention rule."
+  }
+
+  assert {
+    condition     = [for rule in jsondecode(aws_ecr_lifecycle_policy.main.policy).rules : rule.rulePriority if try(rule.selection.tagPatternList, []) == ["latest"]][0] < [for rule in jsondecode(aws_ecr_lifecycle_policy.main.policy).rules : rule.rulePriority if try(rule.selection.tagPatternList, []) == ["*"]][0]
+    error_message = "The latest image retention rule must take priority over generic tagged-image expiration."
+  }
 }

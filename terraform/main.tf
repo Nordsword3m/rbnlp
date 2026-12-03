@@ -113,7 +113,20 @@ resource "aws_ecr_lifecycle_policy" "main" {
       },
       {
         rulePriority = 2
-        description  = "Keep the latest image and recent rollback images"
+        description  = "Keep the latest image"
+        selection = {
+          tagStatus      = "tagged"
+          tagPatternList = ["latest"]
+          countType      = "imageCountMoreThan"
+          countNumber    = 1
+        }
+        action = {
+          type = "expire"
+        }
+      },
+      {
+        rulePriority = 3
+        description  = "Keep recent tagged rollback images"
         selection = {
           tagStatus      = "tagged"
           tagPatternList = ["*"]
