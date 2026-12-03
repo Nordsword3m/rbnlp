@@ -116,7 +116,7 @@ resource "aws_ecr_lifecycle_policy" "main" {
         description  = "Keep the latest image"
         selection = {
           tagStatus      = "tagged"
-          tagPatternList = ["latest"]
+          tagPatternList = ["latest*"]
           countType      = "imageCountMoreThan"
           countNumber    = 1
         }
