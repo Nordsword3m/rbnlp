@@ -91,12 +91,12 @@ variable "log_retention_in_days" {
 }
 
 variable "ecr_image_retention_count" {
-  description = "Number of most recent tagged ECR images to retain for rollback."
+  description = "Number of most recent tagged ECR images to retain, including the current image and at least two backups."
   type        = number
   default     = 10
 
   validation {
-    condition     = var.ecr_image_retention_count >= 1 && floor(var.ecr_image_retention_count) == var.ecr_image_retention_count
-    error_message = "ecr_image_retention_count must be a positive integer."
+    condition     = var.ecr_image_retention_count >= 3 && floor(var.ecr_image_retention_count) == var.ecr_image_retention_count
+    error_message = "ecr_image_retention_count must be an integer of at least 3, including the current image and two backups."
   }
 }

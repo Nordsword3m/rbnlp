@@ -5,9 +5,9 @@
 - One ECS Fargate Spot task is running behind an internet-facing Application Load Balancer.
 - ECS task CPU is 256 units and memory is 1024 MiB.
 - The service uses public subnets and a public task IP.
-- CloudWatch Logs now retain 30 days of ECS application logs.
-- ECR retains the 10 newest tagged images and expires untagged intermediate images after one day.
 - The deployment workflow retains commit-specific tags plus the mutable `latest` tag.
+
+The proposed Terraform defaults retain ECS application logs for 30 days and the 10 newest tagged ECR images, protect `latest` separately, and expire untagged images after one day. These settings require a reviewed manual apply; verify the live configuration rather than assuming they are already in effect. The tagged-image minimum is three distinct images, allowing two backups when they exist.
 
 ## Observed Cost Explorer data
 
