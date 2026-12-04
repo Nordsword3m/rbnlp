@@ -36,6 +36,21 @@ class CheckApplyRolePlanTests(unittest.TestCase):
         result = self.run_check(json.dumps(plan))
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_moved_self_role_changes_are_rejected(self):
+        for previous_address in (
+            "aws_iam_role.github_actions_apply",
+            "aws_iam_role_policy.github_actions_apply",
+        ):
+            with self.subTest(previous_address=previous_address):
+                plan = {"resource_changes": [{
+                    "address": "aws_iam_role.renamed",
+                    "previous_address": previous_address,
+                    "change": {"actions": ["update"]},
+                }]}
+                result = self.run_check(json.dumps(plan))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("trusted workstation", result.stderr)
+
     def test_invalid_plan_fails_closed(self):
         for plan in ("not json", "{}", '{"resource_changes": {}}', '{"resource_changes": [{}]}'):
             with self.subTest(plan=plan):

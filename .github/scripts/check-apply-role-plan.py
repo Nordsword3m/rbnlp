@@ -16,10 +16,14 @@ def main():
             raise ValueError("resource_changes is not a list")
         for resource in changes:
             address = resource["address"]
+            previous_address = resource.get("previous_address")
             actions = resource["change"]["actions"]
             if not isinstance(actions, list) or not actions:
                 raise ValueError("invalid resource actions")
-            if address in PROTECTED_ADDRESSES and actions != ["no-op"]:
+            if (
+                address in PROTECTED_ADDRESSES
+                or previous_address in PROTECTED_ADDRESSES
+            ) and actions != ["no-op"]:
                 print(
                     "::error::The apply role cannot modify itself. Update its role "
                     "and policy from a trusted workstation using a reviewed plan, "
