@@ -8,6 +8,8 @@ on:
       - '.github/workflows/terraform-validate.yml'
       - '.github/scripts/terraform-plan-summary.py'
       - '.github/scripts/test_terraform_plan_summary.py'
+      - '.github/scripts/check-apply-role-plan.py'
+      - '.github/scripts/test_check_apply_role_plan.py'
   pull_request:
     paths:
       - 'terraform/**'
@@ -15,6 +17,8 @@ on:
       - '.github/workflows/terraform-validate.yml'
       - '.github/scripts/terraform-plan-summary.py'
       - '.github/scripts/test_terraform_plan_summary.py'
+      - '.github/scripts/check-apply-role-plan.py'
+      - '.github/scripts/test_check_apply_role_plan.py'
   workflow_dispatch:
 
 permissions:
