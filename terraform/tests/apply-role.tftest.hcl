@@ -43,6 +43,11 @@ run "apply_role_is_environment_gated_and_scoped" {
   }
 
   assert {
+    condition     = toset([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.sid if contains(s.actions, "ecs:DeregisterTaskDefinition")]) == toset(["DeregisterTaskDefinitions"]) && toset(one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.actions if s.sid == "DeregisterTaskDefinitions"])) == toset(["ecs:DeregisterTaskDefinition"]) && toset(one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.resources if s.sid == "DeregisterTaskDefinitions"])) == toset(["*"]) && one([for c in one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.condition if s.sid == "DeregisterTaskDefinitions"]) : c.test if c.variable == "aws:RequestedRegion"]) == "StringEquals" && toset(one([for c in one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.condition if s.sid == "DeregisterTaskDefinitions"]) : c.values if c.variable == "aws:RequestedRegion"])) == toset(["eu-west-2"])
+    error_message = "Task definition deregistration requires wildcard resources and must be restricted to the configured region."
+  }
+
+  assert {
     condition     = toset([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.sid if contains(s.actions, "iam:AttachRolePolicy") || contains(s.actions, "iam:DetachRolePolicy")]) == toset(["ManageEcsExecutionManagedPolicy"]) && toset(one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.actions if s.sid == "ManageEcsExecutionManagedPolicy"])) == toset(["iam:AttachRolePolicy", "iam:DetachRolePolicy"]) && toset(one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.resources if s.sid == "ManageEcsExecutionManagedPolicy"])) == toset(["arn:aws:iam::123456789012:role/rbnlp-ecs-task-execution"]) && one([for c in one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.condition if s.sid == "ManageEcsExecutionManagedPolicy"]) : c.test if c.variable == "iam:PolicyARN"]) == "ArnEquals" && toset(one([for c in one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.condition if s.sid == "ManageEcsExecutionManagedPolicy"]) : c.values if c.variable == "iam:PolicyARN"])) == toset(["arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"])
     error_message = "Managed policy attachment and detachment must be limited to the ECS execution policy and execution role."
   }
@@ -75,5 +80,18 @@ run "apply_role_is_environment_gated_and_scoped" {
   assert {
     condition     = toset(one([for s in data.aws_iam_policy_document.github_actions_apply.statement : one(s.condition).values if s.sid == "CreateRequiredServiceLinkedRoles"])) == toset(["ecs.amazonaws.com", "elasticloadbalancing.amazonaws.com"])
     error_message = "The apply role may create service-linked roles only for ECS and Elastic Load Balancing."
+  }
+}
+
+run "deregister_task_definitions_uses_configured_region" {
+  command = plan
+
+  variables {
+    region = "us-east-1"
+  }
+
+  assert {
+    condition     = toset([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.sid if contains(s.actions, "ecs:DeregisterTaskDefinition")]) == toset(["DeregisterTaskDefinitions"]) && toset(one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.actions if s.sid == "DeregisterTaskDefinitions"])) == toset(["ecs:DeregisterTaskDefinition"]) && toset(one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.resources if s.sid == "DeregisterTaskDefinitions"])) == toset(["*"]) && one([for c in one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.condition if s.sid == "DeregisterTaskDefinitions"]) : c.test if c.variable == "aws:RequestedRegion"]) == "StringEquals" && toset(one([for c in one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.condition if s.sid == "DeregisterTaskDefinitions"]) : c.values if c.variable == "aws:RequestedRegion"])) == toset(["us-east-1"])
+    error_message = "Task definition deregistration must use wildcard resources and follow the configured non-default region."
   }
 }
