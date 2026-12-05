@@ -55,13 +55,13 @@ variable "container_image" {
 variable "task_cpu" {
   description = "CPU units for the Fargate task (256 = 0.25 vCPU)."
   type        = number
-  default     = 1024
+  default     = 256
 }
 
 variable "task_memory" {
   description = "Memory in MiB for the Fargate task."
   type        = number
-  default     = 2048
+  default     = 1024
 }
 
 variable "desired_count" {

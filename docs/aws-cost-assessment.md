@@ -3,7 +3,7 @@
 ## Current baseline
 
 - One ECS Fargate Spot task is running behind an internet-facing Application Load Balancer.
-- The assessed ECS task used 256 CPU units and 1024 MiB of memory. The Terraform defaults are temporarily increased to 1024 CPU units and 2048 MiB; this requires a reviewed apply and will increase Fargate CPU and memory costs.
+- The assessed ECS task used 256 CPU units and 1024 MiB of memory. The Terraform defaults restore this size after a temporary increase to 1024 CPU units and 2048 MiB; the reduction requires a reviewed apply.
 - The service uses public subnets and a public task IP.
 - The deployment workflow retains commit-specific tags plus the mutable `latest` tag.
 
