@@ -82,3 +82,16 @@ run "apply_role_is_environment_gated_and_scoped" {
     error_message = "The apply role may create service-linked roles only for ECS and Elastic Load Balancing."
   }
 }
+
+run "deregister_task_definitions_uses_configured_region" {
+  command = plan
+
+  variables {
+    region = "us-east-1"
+  }
+
+  assert {
+    condition     = toset([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.sid if contains(s.actions, "ecs:DeregisterTaskDefinition")]) == toset(["DeregisterTaskDefinitions"]) && toset(one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.actions if s.sid == "DeregisterTaskDefinitions"])) == toset(["ecs:DeregisterTaskDefinition"]) && toset(one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.resources if s.sid == "DeregisterTaskDefinitions"])) == toset(["*"]) && one([for c in one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.condition if s.sid == "DeregisterTaskDefinitions"]) : c.test if c.variable == "aws:RequestedRegion"]) == "StringEquals" && toset(one([for c in one([for s in data.aws_iam_policy_document.github_actions_apply.statement : s.condition if s.sid == "DeregisterTaskDefinitions"]) : c.values if c.variable == "aws:RequestedRegion"])) == toset(["us-east-1"])
+    error_message = "Task definition deregistration must use wildcard resources and follow the configured non-default region."
+  }
+}
