@@ -14,9 +14,10 @@ This guide covers the separately managed Terraform state-bucket bootstrap and ap
 
 ## AWS credentials in PowerShell
 
-Verify the identity before changing infrastructure. When Terraform cannot read the AWS CLI profile directly, export temporary credentials into the current PowerShell session. Do not print or share the credential object.
+Sign in to the existing profile and verify the identity before changing infrastructure. When Terraform cannot read the AWS CLI profile directly, export temporary credentials into the current PowerShell session. Do not print or share the credential object. See the [manual plan and apply guide](terraform-manual-plan-and-apply.md) for a complete authentication and review procedure.
 
 ```powershell
+aws login --profile rbnlp
 aws sts get-caller-identity --profile rbnlp
 
 $json = aws configure export-credentials --profile rbnlp --format process
