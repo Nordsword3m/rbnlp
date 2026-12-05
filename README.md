@@ -67,6 +67,9 @@ docker run -d -p 5000:80 rbnlp
 node testContainer.js http://localhost:5000
 ```
 
+The container integration test runs on pull requests targeting `main` and on
+pushes to `main`. Deployment runs only on `main`, after the test succeeds.
+
 ## API Endpoints
 
 | Method | Path | Description |
