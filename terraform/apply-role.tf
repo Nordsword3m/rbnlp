@@ -201,7 +201,6 @@ data "aws_iam_policy_document" "github_actions_apply" {
       "ecs:CreateService",
       "ecs:DeleteCluster",
       "ecs:DeleteService",
-      "ecs:DeregisterTaskDefinition",
       "ecs:PutClusterCapacityProviders",
       "ecs:RegisterTaskDefinition",
       "ecs:TagResource",
@@ -213,6 +212,18 @@ data "aws_iam_policy_document" "github_actions_apply" {
       "arn:aws:ecs:${var.region}:${data.aws_caller_identity.current.account_id}:service/${var.name}-cluster/${var.name}-service",
       "arn:aws:ecs:${var.region}:${data.aws_caller_identity.current.account_id}:task-definition/${var.name}:*",
     ]
+  }
+
+  statement {
+    sid       = "DeregisterTaskDefinitions"
+    actions   = ["ecs:DeregisterTaskDefinition"]
+    resources = ["*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = [var.region]
+    }
   }
 
   statement {

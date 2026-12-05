@@ -147,11 +147,13 @@ The `Apply Terraform` workflow is manual-dispatch only and runs only from `main`
 
 DNS changes are limited to the apex A record and underscore-prefixed CNAME records under `redenbot.com` for ACM validation. The latter wildcard also permits other matching CNAMEs because ACM generates the validation name.
 
+ECS does not support resource-level permissions for `DeregisterTaskDefinition`, so the apply role can deregister any task definition in the configured region, not just the application family.
+
 If the live stack was created with non-default Terraform inputs, set matching optional repository variables `TF_VAR_name`, `TF_VAR_region`, `TF_VAR_vpc_cidr`, `TF_VAR_public_subnet_cidrs` (HCL list syntax), `TF_VAR_container_image`, `TF_VAR_task_cpu`, `TF_VAR_task_memory`, `TF_VAR_desired_count`, `TF_VAR_log_retention_in_days` and `TF_VAR_ecr_image_retention_count`; the workflow passes any that are set to Terraform and otherwise uses the defaults.
 
 To run, manually dispatch `Apply Terraform` from `main` and choose `apply`. The plan job uses the read-only plan role and displays the full plan in the workflow run's **Summary**. Review the commit and plan, then approve the `terraform-apply` environment to apply that exact saved plan. The binary plan is stored as a GitHub Actions artifact for one day; it can contain sensitive state and is accessible to users with repository Actions access. The summary and logs may also reveal values not marked sensitive, so protect access to them. If the artifact expires, verification fails, or Terraform reports the plan is stale, dispatch a new run and review its new plan; no replacement plan is silently applied. Plans over the Actions summary size limit fail before approval. Choosing `do-not-apply` performs no infrastructure operation. Infrastructure changes can affect the live API.
 
-The workflow rejects plans that change its own apply role or inline policy: those changes require a trusted workstation with separate permissions. For example, the 2026-12-03 apply failed because the live apply role lacked the newly configured ECR lifecycle permissions and could not update its own policy. The plan role and log retention changes succeeded, so the apply was partial. Do not retry its saved plan. From a trusted workstation, initialize the same backend with the same Terraform variable values as the workflow and use an authorized AWS identity. Create and review a targeted plan to update the apply role and policy (including any dependencies), then apply that exact plan:
+The workflow rejects plans that change its own apply role or inline policy: those changes require a trusted workstation with separate permissions. The 2026-12-05 apply failed because the live apply role could not deregister the existing task definition during replacement. Do not retry its saved plan. After merging this policy fix, from a trusted workstation, initialize the same backend with the same Terraform variable values as the workflow and use an authorized AWS identity. Create and review a targeted plan to update the apply role and policy (including any dependencies), then apply that exact plan:
 
 ```bash
 terraform -chdir=terraform plan -input=false -lock-timeout=5m \
@@ -161,7 +163,7 @@ terraform -chdir=terraform show -no-color tfplan
 terraform -chdir=terraform apply -input=false -lock-timeout=5m tfplan
 ```
 
-Protect and remove the local plan file afterward; it may contain sensitive state. Targeting is only for this bootstrap/recovery step and may include dependencies. Then dispatch a new workflow run and review the full fresh plan, including the ECR lifecycle policy, before approving it.
+Protect and remove the local plan file afterward; it may contain sensitive state. Targeting is only for this bootstrap/recovery step and may include dependencies. Then dispatch a new workflow run and review the full fresh plan before approving it.
 
 On 2026-12-02, the plan-review and approval flow completed successfully: the downloaded plan passed checksum verification and the approved apply reported no infrastructure changes. The application stack was subsequently destroyed and recreated successfully from reviewed Terraform plans; bootstrap-state backup remains outstanding.
 
