@@ -7,7 +7,7 @@ client = TestClient(app)
 def test_read_root_no_text():
   response = client.get("/")
   assert response.status_code == 400
-  assert response.json() == {"detail": "use s param to analyze a text"}
+  assert response.json() == {"detail": "use s param and lang to analyze a text. E.g. /de?s=Das%20ist%20ein%20Test%2Cder%20funktioniert."}
 
 def test_read_root():
   testCases = [
@@ -29,12 +29,12 @@ def test_read_root():
       "lang": "es",
       "text": ["Esto es una prueba que funciona."],
       "expected": [
-        {"text": "Esto", "tag": "PD", "case": "Nom"},
-        {"text": "es", "tag": "V", "case": ""},
-        {"text": "una", "tag": "ART", "case": "Nom"},
-        {"text": "prueba", "tag": "NN", "case": "Nom"},
-        {"text": "que", "tag": "PRON", "case": "Nom"},
-        {"text": "funciona", "tag": "V", "case": ""},
+        {"text": "Esto", "tag": "PRON", "case": ""},
+        {"text": "es", "tag": "AUX", "case": ""},
+        {"text": "una", "tag": "DET", "case": ""},
+        {"text": "prueba", "tag": "NOUN", "case": ""},
+        {"text": "que", "tag": "PRON", "case": ""},
+        {"text": "funciona", "tag": "VERB", "case": ""},
         {"text": ".", "tag": "PUNCT", "case": ""}
       ]
     }
@@ -46,12 +46,12 @@ def test_read_root():
     assert response.json() == [testCase["expected"]]
 
 def test_read_root_post_no_item():
-  response = client.post("/")
+  response = client.post("/de")
   assert response.status_code == 400
   assert response.json() == {"detail": "use s body data key to analyze a list of texts"}
 
 def test_read_root_post_no_s():
-  response = client.post("/", json={"d": ["Das ist ein Test,der funktioniert."]})
+  response = client.post("/de", json={"d": ["Das ist ein Test,der funktioniert."]})
   assert response.status_code == 422
   assert response.json() == {
     "detail":[
@@ -97,19 +97,19 @@ def test_read_root_post():
       "text": ["Esto es una prueba que funciona.", "Esto es otra prueba."],
       "expected": [
         [
-          {"text": "Esto", "tag": "PD", "case": "Nom"},
-          {"text": "es", "tag": "V", "case": ""},
-          {"text": "una", "tag": "ART", "case": "Nom"},
-          {"text": "prueba", "tag": "NN", "case": "Nom"},
-          {"text": "que", "tag": "PRON", "case": "Nom"},
-          {"text": "funciona", "tag": "V", "case": ""},
+          {"text": "Esto", "tag": "PRON", "case": ""},
+          {"text": "es", "tag": "AUX", "case": ""},
+          {"text": "una", "tag": "DET", "case": ""},
+          {"text": "prueba", "tag": "NOUN", "case": ""},
+          {"text": "que", "tag": "PRON", "case": ""},
+          {"text": "funciona", "tag": "VERB", "case": ""},
           {"text": ".", "tag": "PUNCT", "case": ""}
         ],
         [
-          {"text": "Esto", "tag": "PD", "case": "Nom"},
-          {"text": "es", "tag": "V", "case": ""},
-          {"text": "otra", "tag": "ART", "case": "Nom"},
-          {"text": "prueba", "tag": "NN", "case": "Nom"},
+          {"text": "Esto", "tag": "PRON", "case": ""},
+          {"text": "es", "tag": "AUX", "case": ""},
+          {"text": "otra", "tag": "DET", "case": ""},
+          {"text": "prueba", "tag": "NOUN", "case": ""},
           {"text": ".", "tag": "PUNCT", "case": ""}
         ]
       ]
@@ -119,7 +119,7 @@ def test_read_root_post():
   for testCase in testCases:
     response = client.post(f"/{testCase['lang']}", json={"s": testCase["text"]})
     assert response.status_code == 200
-    assert response.json() == [testCase["expected"]]
+    assert response.json() == testCase["expected"]
 
 @pytest.mark.parametrize("version,lang,expected_count", [
   ("v1.2.0", "", 70926),
@@ -128,7 +128,7 @@ def test_read_root_post():
 ])
 def test_get_data_all(version, lang, expected_count):
   if lang:
-    response = client.get(f"/data/{version}/{lang}.json")
+    response = client.get(f"/data/{version}/{lang}/all.json")
   else:
     response = client.get(f"/data/{version}/all.json")
 

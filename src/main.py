@@ -9,7 +9,7 @@ class Item(BaseModel):
 
 app = FastAPI()
 de_nlp = load("de_core_news_md", disable=["parser", "lemmatizer", "attribute_ruler", "ner"])
-es_nlp = load("es_core_news_md", disable=["parser", "lemmatizer", "attribute_ruler", "ner"])
+es_nlp = load("es_core_news_md", disable=["parser", "lemmatizer", "ner"])
 
 def firstElem(arr):
   if len(arr) == 0:
@@ -25,6 +25,10 @@ def token2obj(tok):
 
 def get_tokens(doc):
   return [token2obj(tok) for tok in doc]
+
+@app.get("/health")
+def health():
+  return {"status": "ok"}
 
 @app.get("/")
 def read_root_default():
@@ -55,7 +59,3 @@ def read_root_post(lang: str, item: Item = None):
   raise HTTPException(status_code=400, detail="use s body data key to analyze a list of texts")  
 
 app.mount("/data", StaticFiles(directory="./data"), name="data")
-
-@app.get("/health")
-def health():
-  return {"status": "ok"}
