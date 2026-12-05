@@ -71,43 +71,45 @@ const testDeployment = async (address) => {
     ]
   ];
 
-  await fetch(`${address}?s=${testSentences[0]}`).then((response) => {
-    if (response.status === 200) {
-      response.json().then((data) => {
-        if (JSON.stringify(data) === JSON.stringify(expectedResponses[0])) {
-          console.log('Get sentence successful');
-        } else {
-          throw `Expected: ${JSON.stringify(expectedResponses[0])}, got: ${JSON.stringify(data)}`;
-        }
-      });
-    } else {
-      throw response.status;
-    }
-  }).catch((error) => {
-    throw `Get sentence failed: ${error}`;
-  });
+  const spanishSentence = 'Esto es una prueba que funciona.';
+  const spanishResponse = [
+    { "text": "Esto", "tag": "PRON", "case": "" },
+    { "text": "es", "tag": "AUX", "case": "" },
+    { "text": "una", "tag": "DET", "case": "" },
+    { "text": "prueba", "tag": "NOUN", "case": "" },
+    { "text": "que", "tag": "PRON", "case": "" },
+    { "text": "funciona", "tag": "VERB", "case": "" },
+    { "text": ".", "tag": "PUNCT", "case": "" }
+  ];
 
-  await fetch(address, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({ s: testSentences })
-  }).then((response) => {
-    if (response.status === 200) {
-      response.json().then((data) => {
-        if (JSON.stringify(data) === JSON.stringify(expectedResponses)) {
-          console.log('Post sentences successful');
-        } else {
-          throw `Expected: ${JSON.stringify(expectedResponses)}, got: ${JSON.stringify(data)}`;
-        }
-      });
-    } else {
-      throw response.status;
+  for (const [lang, sentences, expected] of [
+    ['de', testSentences, expectedResponses],
+    ['es', [spanishSentence], [spanishResponse]]
+  ]) {
+    const getResponse = await fetch(`${address}/${lang}?s=${encodeURIComponent(sentences[0])}`);
+    if (getResponse.status !== 200) {
+      throw `Get ${lang} sentence failed: ${getResponse.status}`;
     }
-  }).catch((error) => {
-    throw `Post sentences failed: ${error}`;
-  });
+    const getData = await getResponse.json();
+    if (JSON.stringify(getData) !== JSON.stringify(expected[0])) {
+      throw `Get ${lang}: expected ${JSON.stringify(expected[0])}, got ${JSON.stringify(getData)}`;
+    }
+    console.log(`Get ${lang} sentence successful`);
+
+    const postResponse = await fetch(`${address}/${lang}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ s: sentences })
+    });
+    if (postResponse.status !== 200) {
+      throw `Post ${lang} sentences failed: ${postResponse.status}`;
+    }
+    const postData = await postResponse.json();
+    if (JSON.stringify(postData) !== JSON.stringify(expected)) {
+      throw `Post ${lang}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(postData)}`;
+    }
+    console.log(`Post ${lang} sentences successful`);
+  }
 
   await fetch(`${address}/data/v1.2.0/all.json`).then(async (response) => {
     if (response.status === 200) {

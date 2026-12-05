@@ -16,7 +16,7 @@ rbnlp/
 ├── .github/
 │   ├── copilot-instructions.md    # This file
 │   └── workflows/
-│       ├── test-and-deploy.yml    # Main CI/CD pipeline (runs on main branch)
+│       ├── test-and-deploy.yml    # Container tests on PRs and main; deployment on main
 │       ├── test-api.yml           # Test workflow (runs on all branches)
 │       └── terraform-validate.yml # Terraform format, validation, and bootstrap tests
 ├── src/
@@ -148,9 +148,9 @@ The container listens internally on **port 80** (required for AWS ECS). The `-p 
 
 **Expected duration**: ~3 minutes
 
-### test-and-deploy.yml (Runs on Main Branch Only)
+### test-and-deploy.yml (Container Tests on PRs and Main)
 
-**Trigger**: Push to main branch, manual workflow dispatch
+**Trigger**: Pull requests targeting main, push to main, manual workflow dispatch
 **Steps**:
 
 **Job 1: test-container**
@@ -160,7 +160,7 @@ The container listens internally on **port 80** (required for AWS ECS). The `-p 
 4. Run container with `-p 5000:80` (host port 5000 → container port 80)
 5. Run Node.js integration tests
 
-**Job 2: build-and-deploy** (requires test-container success)
+**Job 2: build-and-deploy** (main only; requires test-container success)
 1. Checkout with submodules
 2. Authenticate with AWS through OIDC using the Terraform-managed deploy role
 3. Login to Amazon ECR
