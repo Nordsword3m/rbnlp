@@ -2,12 +2,12 @@
 
 ## Repository Overview
 
-**rbnlp** is a German Natural Language Processing (NLP) API service built with FastAPI and spaCy. It provides tokenization and part-of-speech tagging for German text using the `de_core_news_md` spaCy model. The service is containerized with Docker and deployed to AWS ECS through Terraform.
+**rbnlp** is a multilingual NLP API service built with FastAPI and spaCy. It provides tokenization and part-of-speech tagging for German and Spanish text using spaCy's `de_core_news_md` and `es_core_news_md` models. The service is containerized with Docker and deployed to AWS ECS through Terraform.
 
 **Repository Size**: ~250MB (includes 180MB+ of static JSON data files)
 **Primary Language**: Python 3.12
 **Framework**: FastAPI 0.115.2
-**NLP Library**: spaCy 3.8.2 with de_core_news_md model
+**NLP Library**: spaCy 3.8.2 with de_core_news_md (German) and es_core_news_md (Spanish) models
 
 ## Project Structure
 
@@ -20,13 +20,15 @@ rbnlp/
 │       ├── test-api.yml           # Test workflow (runs on all branches)
 │       └── terraform-validate.yml # Terraform format, validation, and bootstrap tests
 ├── src/
-│   ├── main.py                    # FastAPI application (46 lines)
-│   ├── test_main.py               # Pytest test suite (17 parametrized cases)
+│   ├── main.py                    # FastAPI application (~60 lines)
+│   ├── test_main.py               # Pytest test suite (parametrized test cases covering German and Spanish)
 │   └── data/
 │       ├── v1.2.0/                # Static JSON data files (70,926 German word entries)
-│       │   ├── all.json           # Full dataset (70,926 entries, ~2.99M lines, 62MB)
-│       │   └── 0.json through 70.json  # Paginated data (1000 entries each, except 70.json has 926 entries)
-│       └── v1.2.1/                # Newer versioned dataset
+│       │   ├── all.json           # Full dataset (70,926 entries)
+│       │   └── 0.json through 70.json  # Paginated data
+│       ├── v1.2.1/                # Versioned German dataset (70,862 entries)
+│       └── v1.3.0/                # Latest versioned dataset with language subdirectories
+│           └── de/                # German data (70,862 entries)
 ├── German-Words/                  # Git submodule (currently empty in working directory)
 ├── Dockerfile                     # Container definition (runs on port 80)
 ├── terraform/                     # Terraform IaC for ECS/ALB infrastructure
@@ -55,8 +57,8 @@ Install dependencies before running the API or its tests:
 pip install -r requirements.txt
 ```
 
-**Installation time**: ~2 minutes (downloads ~420MB including PyTorch 2.5.1, spaCy models, and CUDA libraries)
-**Critical dependencies**: spaCy, FastAPI, PyTorch, de_core_news_md (German language model)
+**Installation time**: ~2 minutes (downloads ~420MB including PyTorch 2.5.1, spaCy models for German and Spanish, and CUDA libraries)
+**Critical dependencies**: spaCy, FastAPI, PyTorch, de_core_news_md (German language model), es_core_news_md (Spanish language model)
 
 **Note**: requirements.txt is UTF-16 encoded, but pip handles this correctly. If you encounter encoding issues, convert to UTF-8: `iconv -f UTF-16 -t UTF-8 requirements.txt > requirements_utf8.txt`
 
@@ -68,13 +70,14 @@ cd src && python -m pytest -vv
 ```
 
 **Test execution time**: ~5 seconds
-**Expected result**: 17 parametrized cases pass
+**Expected result**: All parametrized test cases pass (German and Spanish language tests)
 **Test coverage**:
-- GET endpoint with/without query parameter
-- POST endpoint with/without body data
-- Static file serving for data endpoints (first, middle, and last sections; full dataset; not-found)
-- Health check endpoint
+- GET endpoint with language parameter and query string
+- POST endpoint with language parameter and body data (single and batch)
+- Static file serving for data endpoints (v1.2.0, v1.2.1, v1.3.0)
+- Multilingual support for both German (de) and Spanish (es)
 - Error handling (400, 404, 422 status codes)
+- Health check endpoint
 
 **Note**: Tests must be run from the `src/` directory as they use relative imports and file paths.
 
@@ -119,16 +122,18 @@ The container listens internally on **port 80** (required for AWS ECS). The `-p 
 
 ## API Endpoints
 
-1. **GET /?s={text}** - Tokenize and tag a single German sentence
-2. **POST /** with `{"s": ["text1", "text2", ...]}` - Batch process multiple sentences
+1. **GET /{lang}?s={text}** - Tokenize and tag a single sentence (German: `de`, Spanish: `es`)
+2. **POST /{lang}** with `{"s": ["text1", "text2", ...]}` - Batch process multiple sentences
 3. **GET /health** - Health check endpoint (returns `{"status": "ok"}`)
-4. **GET /data/v1.2.0/{file}.json** - Serve static German word data files
-   - `all.json`: Complete dataset (70,926 word entries)
-   - `0.json` through `69.json`: 1000 word entries each
-   - `70.json`: 926 word entries (remaining from 70,926 / 1000 pagination)
-5. **GET /data/v1.2.1/{file}.json** - Serve the newer versioned dataset
+4. **GET /data/v1.2.0/{file}.json** - Serve static German word data files (v1.2.0)
+5. **GET /data/v1.2.1/{file}.json** - Serve static German word data files (v1.2.1)
+6. **GET /data/v1.3.0/de/{file}.json** - Serve static German word data files (v1.3.0)
 
-**Note**: JSON files are formatted with pretty-printing, so line counts are much higher than entry counts (e.g., 70.json has 926 entries but ~37,000 lines).
+**Language Support**:
+- **German** (`de`): Uses `de_core_news_md` spaCy model, supports POS tags (PDS, VAFIN, ART, NN, etc.)
+- **Spanish** (`es`): Uses `es_core_news_md` spaCy model, supports POS tags (PD, V, ART, NN, PRON, PUNCT, etc.)
+
+**Note**: JSON files are formatted with pretty-printing, so line counts are much higher than entry counts. All endpoints with unsupported languages return HTTP 400 with error details.
 
 ## GitHub Workflows
 
@@ -211,13 +216,21 @@ The workflow runs only when manually dispatched from `main` with the explicit `a
 
 ## Code Architecture
 
-### main.py Structure
+### Code Architecture
+
+#### main.py Structure
 
 **Key components**:
-- `nlp`: spaCy German model loaded with disabled components (parser, lemmatizer, attribute_ruler, ner) for faster processing
+- `de_nlp`: spaCy German model loaded with disabled components (parser, lemmatizer, attribute_ruler, ner) for faster processing
+- `es_nlp`: spaCy Spanish model loaded with disabled components (parser, lemmatizer, attribute_ruler, ner) for faster processing
 - `token2obj(tok)`: Converts spaCy token to JSON object with text, POS tag, and grammatical case
 - `get_tokens(doc)`: Maps document tokens to JSON array
-- FastAPI routes for GET/POST analysis and static file serving
+- `read_root(lang, s)`: GET endpoint handler with language parameter
+- `read_root_post(lang, item)`: POST endpoint handler with language parameter
+- FastAPI routes for GET/POST multilingual analysis and static file serving
+
+**Language routing**:
+Routes check the `lang` parameter and use the appropriate spaCy model (de_nlp or es_nlp). Unsupported languages return HTTP 400 with error message "unsupported language".
 
 **Pydantic model**:
 ```python
@@ -227,7 +240,14 @@ class Item(BaseModel):
 
 ### test_main.py Structure
 
-Uses FastAPI TestClient for endpoint testing. All tests verify exact JSON response structure and status codes.
+Uses FastAPI TestClient for endpoint testing. Test cases cover:
+- German language GET and POST requests
+- Spanish language GET and POST requests
+- Single and batch text processing
+- Data endpoint versioning (v1.2.0, v1.2.1, v1.3.0 with language subdirectories)
+- Error cases and status codes
+
+All tests verify exact JSON response structure and status codes.
 
 ## Key Dependencies
 
@@ -235,6 +255,7 @@ From requirements.txt (75 packages total):
 - **fastapi** (0.115.2): Web framework
 - **spacy** (3.8.2): NLP library
 - **de_core_news_md**: German language model (installed from GitHub release)
+- **es_core_news_md**: Spanish language model (installed from GitHub release)
 - **torch** (2.5.1): PyTorch for spaCy transformers (~190MB)
 - **pytest** (8.3.3): Testing framework
 - **uvicorn** (0.32.0): ASGI server
@@ -273,9 +294,12 @@ If you need to run the container locally on a different host port, use `-p <host
 
 ### Validating Changes Before PR
 
-1. Run the test suite: `cd src && python -m pytest -vv` (17 parametrized cases)
+1. Run the test suite: `cd src && python -m pytest -vv` (all parametrized cases for German and Spanish)
 2. Build Docker image: `docker build -t rbnlp .`
 3. Test containerized app: `docker run -d -p 5000:80 rbnlp && node testContainer.js http://localhost:5000`
+4. Test both language endpoints manually:
+   - `curl "http://localhost:8000/de?s=Das%20ist%20ein%20Test."`
+   - `curl "http://localhost:8000/es?s=Esto%20es%20una%20prueba."`
 
 ### When to Update Tests
 
@@ -290,9 +314,11 @@ Update `src/test_main.py` if you:
 - **No linting configured**: Repository has no pylint, flake8, black, or other linting tools
 - **No type checking**: No mypy or similar type checkers configured
 - **Data files are committed**: The src/data/ directory contains 180MB+ of static JSON (version-controlled)
+- **Multilingual support**: API now supports German (de) and Spanish (es) with separate spaCy models
 - **Submodule dependency**: German-Words submodule must be initialized for production deployment
 - **Python version locked**: Dockerfile and workflow explicitly use Python 3.12
 - **Terraform source of truth**: ECS cluster/service/task definition and ALB resources are defined in `terraform/`; one task is healthy and the ALB endpoints have been verified.
+- **Language-specific routing**: All endpoints require a language code (de or es) as the first path parameter
 
 ## Trust These Instructions
 

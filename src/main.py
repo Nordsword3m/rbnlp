@@ -8,7 +8,8 @@ class Item(BaseModel):
   s: List[str]
 
 app = FastAPI()
-nlp = load("de_core_news_md", disable=["parser", "lemmatizer", "attribute_ruler", "ner"])
+de_nlp = load("de_core_news_md", disable=["parser", "lemmatizer", "attribute_ruler", "ner"])
+es_nlp = load("es_core_news_md", disable=["parser", "lemmatizer", "ner"])
 
 def firstElem(arr):
   if len(arr) == 0:
@@ -25,22 +26,36 @@ def token2obj(tok):
 def get_tokens(doc):
   return [token2obj(tok) for tok in doc]
 
+@app.get("/health")
+def health():
+  return {"status": "ok"}
+
 @app.get("/")
-def read_root(s: str = None):
+def read_root_default():
+  raise HTTPException(status_code=400, detail="use s param and lang to analyze a text. E.g. /de?s=Das%20ist%20ein%20Test%2Cder%20funktioniert.")
+
+@app.get("/{lang}")
+def read_root(lang: str, s: str = None):
   if s is not None:
-    return get_tokens(nlp(unquote(s)))
+    if lang == "de":
+      return get_tokens(de_nlp(unquote(s)))
+    elif lang == "es":
+      return get_tokens(es_nlp(unquote(s)))
+    else:
+      raise HTTPException(status_code=400, detail="unsupported language")
   
   raise HTTPException(status_code=400, detail="use s param to analyze a text")  
 
-@app.post("/")
-def read_root_post(item: Item = None):
+@app.post("/{lang}")
+def read_root_post(lang: str, item: Item = None):
   if item is not None and item.s is not None:
-    return [get_tokens(d) for d in nlp.pipe([unquote(x) for x in item.s])]
+    if lang == "de":
+      return [get_tokens(d) for d in de_nlp.pipe([unquote(x) for x in item.s])]
+    elif lang == "es":
+      return [get_tokens(d) for d in es_nlp.pipe([unquote(x) for x in item.s])]
+    else:
+      raise HTTPException(status_code=400, detail="unsupported language")
   
   raise HTTPException(status_code=400, detail="use s body data key to analyze a list of texts")  
 
 app.mount("/data", StaticFiles(directory="./data"), name="data")
-
-@app.get("/health")
-def health():
-  return {"status": "ok"}
