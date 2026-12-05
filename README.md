@@ -109,6 +109,8 @@ Each dataset version provides:
 
 The infrastructure configuration and remote-state bootstrap are merged on `main`. The state bucket has been bootstrapped and the application backend initialized. Existing resources were imported, then the application stack was fully torn down and recreated from Terraform on 2026-12-02; the protected state bucket and hosted zone were retained. One task is healthy, and the HTTPS endpoints and a Terraform no-change plan were verified after recreation. See [the infrastructure epic](https://github.com/Nordsword3m/rbnlp/issues/19) and the [bootstrap, teardown, and recreation guide](docs/terraform-bootstrap-and-teardown.md).
 
+For a manual workstation-based plan and apply, including AWS login, see the [manual Terraform plan and apply guide](docs/terraform-manual-plan-and-apply.md).
+
 The `terraform/` configuration defines a VPC with public subnets, an internet-facing ALB, ECR, and an ECS Fargate service using FARGATE_SPOT. The verified public URL is `https://redenbot.com`: TLS terminates at the ALB, HTTP redirects to HTTPS, and the ALB forwards HTTP to the container on port 80. The public Route 53 hosted zone must already exist in the same AWS account and be authoritative for `redenbot.com`. It does not create a NAT gateway. Tasks have public IPs, but accept inbound HTTP only from the ALB. The defaults use `eu-west-2`, the name `rbnlp`, and one task; see `terraform/variables.tf` for CIDRs, CPU, memory, image URI, and other overrides. FARGATE_SPOT capacity can be interrupted or unavailable.
 
 ### HTTPS and DNS cutover
