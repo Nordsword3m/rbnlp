@@ -1,6 +1,6 @@
 # rbnlp
 
-A German NLP API built with FastAPI and spaCy, providing tokenisation and part-of-speech tagging for German text.
+A multilingual NLP API built with FastAPI and spaCy, providing tokenisation and part-of-speech tagging for German and Spanish text.
 
 ## Prerequisites
 
@@ -26,7 +26,7 @@ cd src
 python -m pytest -vv
 ```
 
-All 17 tests should pass in ~5 seconds.
+All tests should pass in ~5 seconds. The test suite includes coverage for both German and Spanish language processing.
 
 ## Running the Development Server
 
@@ -71,16 +71,18 @@ node testContainer.js http://localhost:5000
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/?s={text}` | Tokenise and tag a single German sentence |
-| `POST` | `/` | Batch process multiple sentences — body: `{"s": ["text1", "text2"]}` |
+| `GET` | `/{lang}?s={text}` | Tokenise and tag a single sentence (German: `de`, Spanish: `es`) |
+| `POST` | `/{lang}` | Batch process multiple sentences — body: `{"s": ["text1", "text2"]}` |
 | `GET` | `/health` | Health check — returns `{"status": "ok"}` |
 | `GET` | `/data/v1.2.0/{file}.json` | Serve static German word data (v1.2.0) |
 | `GET` | `/data/v1.2.1/{file}.json` | Serve static German word data (v1.2.1) |
+| `GET` | `/data/v1.3.0/de/{file}.json` | Serve static German word data (v1.3.0) |
 
-### Example request
+### Example requests
 
+**German:**
 ```bash
-curl "http://localhost:8000/?s=Das%20ist%20ein%20Test."
+curl "http://localhost:8000/de?s=Das%20ist%20ein%20Test."
 ```
 
 ```json
@@ -93,6 +95,21 @@ curl "http://localhost:8000/?s=Das%20ist%20ein%20Test."
 ]
 ```
 
+**Spanish:**
+```bash
+curl "http://localhost:8000/es?s=Esto%20es%20una%20prueba."
+```
+
+```json
+[
+  {"text": "Esto", "tag": "PD", "case": "Nom"},
+  {"text": "es", "tag": "V", "case": ""},
+  {"text": "una", "tag": "ART", "case": "Nom"},
+  {"text": "prueba", "tag": "NN", "case": "Nom"},
+  {"text": ".", "tag": "PUNCT", "case": ""}
+]
+```
+
 ### Data files
 
 Each dataset version provides:
@@ -100,10 +117,13 @@ Each dataset version provides:
 - `all.json` — full word list
 - `0.json` … `N.json` — paginated sections of 1,000 entries each (last file contains the remainder)
 
-| Version | Total entries | Last section file |
-|---------|--------------|-------------------|
-| v1.2.0  | 70,926       | `70.json` (926 entries) |
-| v1.2.1  | 70,862       | `71.json` (33 entries) |
+| Version | Language | Total entries | Last section file |
+|---------|----------|--------------|-------------------|
+| v1.2.0  | German   | 70,926       | `70.json` (926 entries) |
+| v1.2.1  | German   | 70,862       | `71.json` (33 entries) |
+| v1.3.0  | German   | 70,862       | `71.json` (33 entries) |
+
+**Note:** v1.3.0 German data is accessible at `/data/v1.3.0/de/{file}.json`.
 
 ## Infrastructure
 
